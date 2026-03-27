@@ -140,11 +140,11 @@ public class Task {
         this.updatedAt = LocalDateTime.now();
     }
 
-    enum TaskStatus {
+    public enum TaskStatus {
         TODO, DOING, DONE
     }
 
-    enum TaskPriority {
+    public enum TaskPriority {
         LOW, MEDIUM, HIGH
     }
 }
