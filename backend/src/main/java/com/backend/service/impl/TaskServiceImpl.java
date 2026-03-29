@@ -1,5 +1,7 @@
 package com.backend.service.impl;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import com.backend.repository.TaskRepository;
@@ -10,18 +12,78 @@ import com.backend.entity.Task.TaskStatus;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
-import com.backend.dto.TaskRequest;
+import com.backend.dto.TaskCreateRequest;
+import com.backend.dto.TaskUpdateRequest;
 import com.backend.dto.TaskResponse;
+import com.backend.dto.TaskPageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class TaskServiceImpl implements TaskService{
     private final TaskRepository taskRepository;
 
+    // 查看任务列表（支持分页和筛选）
+    @Override
+    public TaskPageResponse listTasks(Long userId, int page, int size,
+                                      String status, String priority, String sort) {
+        // 动态查询
+        Pageable pageable;
+        if (sort != null && !sort.isEmpty()) {
+            String[] parts = sort.split(",");
+            String field = parts[0];
+            Sort.Direction direction = (parts.length > 1 && "desc".equalsIgnoreCase(parts[1]))
+                    ? Sort.Direction.DESC : Sort.Direction.ASC;
+            pageable = PageRequest.of(page - 1, size, Sort.by(direction, field));
+        } else {
+            pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        } // 默认按创建时间降序排序
+
+        Specification<Task> spec = (root, query, cb) -> cb.equal(root.get("userId"), userId);
+        if (status != null && !status.isEmpty()) {
+            TaskStatus statusEnum;
+            try {
+                statusEnum = TaskStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("无效的状态值: " + status);
+            }
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), statusEnum));
+        }
+        if (priority != null && !priority.isEmpty()) {
+            TaskPriority priorityEnum;
+            try {
+                priorityEnum = TaskPriority.valueOf(priority.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("无效的优先级值: " + priority);
+            }
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("priority"), priorityEnum));
+        }
+
+        Page<Task> taskPage = taskRepository.findAll(spec, pageable);
+        List<TaskResponse> taskResponses = taskPage.getContent().stream()
+                .map(TaskResponse::new)
+                .toList();
+        return new TaskPageResponse(taskPage, taskResponses);
+    }
+
+    // 查看单个任务详情
+    @Override
+    public TaskResponse getTaskById(Long userId, Long taskId) {
+        Task task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在"));
+        if (!task.getUserId().equals(userId)) {
+            throw new RuntimeException("无权访问该任务");
+        }
+        return new TaskResponse(task);
+    }
+
     // 创建任务
     @Override
     @Transactional
-    public TaskResponse createTask(Long userId, TaskRequest request) {
+    public TaskResponse createTask(Long userId, TaskCreateRequest request) {
         // 校验标题
         if (request.getTitle() == null || request.getTitle().trim().isEmpty()) {
             throw new IllegalArgumentException("任务标题不能为空");
@@ -31,25 +93,15 @@ public class TaskServiceImpl implements TaskService{
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
         task.setDeadline(request.getDeadline());
-        // 状态默认TODO
-        if (request.getStatus() != null && !request.getStatus().isEmpty()) {
-            try {
-                task.setStatus(TaskStatus.valueOf(request.getStatus().toUpperCase()));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("无效的状态值: " + request.getStatus());
-            }
-        }else {
-            task.setStatus(TaskStatus.TODO);
+        if (request.getStatus() != null) {
+            task.setStatus(request.getStatus());
+        } else {
+            task.setStatus(TaskStatus.TODO);        // 状态默认TODO
         }
-        // 优先级默认MEDIUM
-        if (request.getPriority() != null && !request.getPriority().isEmpty()) {
-            try {
-                task.setPriority(TaskPriority.valueOf(request.getPriority().toUpperCase()));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("无效的优先级值: " + request.getPriority());
-            }
-        }else {
-            task.setPriority(TaskPriority.MEDIUM);
+        if (request.getPriority() != null) {
+            task.setPriority(request.getPriority());
+        } else {
+            task.setPriority(TaskPriority.MEDIUM);  // 优先级默认MEDIUM
         }
         // 保存任务到数据库
         Task savedTask = taskRepository.save(task);
@@ -72,7 +124,7 @@ public class TaskServiceImpl implements TaskService{
     // 更新任务
     @Override
     @Transactional
-    public TaskResponse updateTask(Long userId, Long taskId, TaskRequest request) {
+    public TaskResponse updateTask(Long userId, Long taskId, TaskUpdateRequest request) {
         Task task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new RuntimeException("任务不存在"));
         if (!task.getUserId().equals(userId)) {
@@ -84,19 +136,11 @@ public class TaskServiceImpl implements TaskService{
         if (request.getDescription() != null) {
             task.setDescription(request.getDescription());
         }
-        if (request.getStatus() != null && !request.getStatus().isEmpty()) {
-            try {
-                task.setStatus(TaskStatus.valueOf(request.getStatus().toUpperCase()));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("无效的状态值: " + request.getStatus());
-            }
+        if (request.getStatus() != null) {
+            task.setStatus(request.getStatus());
         }
-        if (request.getPriority() != null && !request.getPriority().isEmpty()) {
-            try {
-                task.setPriority(TaskPriority.valueOf(request.getPriority().toUpperCase()));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("无效的优先级值: " + request.getPriority());
-            }
+        if (request.getPriority() != null) {
+            task.setPriority(request.getPriority());
         }
         if (request.getDeadline() != null) {
             task.setDeadline(request.getDeadline());
