@@ -1,5 +1,6 @@
 package com.backend.controller;
 
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +13,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.backend.service.TaskService;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+
 import com.backend.dto.TaskCreateRequest;
 import com.backend.dto.TaskPageResponse;
 import com.backend.dto.TaskUpdateRequest;
@@ -23,6 +28,7 @@ import com.backend.common.Result;
 @RestController
 @RequestMapping("/api/tasks")
 @RequiredArgsConstructor
+@Validated
 public class TaskController {
     private final TaskService taskService;
 
@@ -30,8 +36,8 @@ public class TaskController {
     @GetMapping
     public Result<TaskPageResponse> listTasks(
             @RequestAttribute("userId") Long userId,
-            @RequestParam(defaultValue = "1") int page,     // 默认页码为 1
-            @RequestParam(defaultValue = "10") int size,    // 默认每页 10 条
+            @RequestParam(defaultValue = "1") @Min(value = 1, message = "页码必须大于0") int page,     // 默认页码为 1
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数必须大于0") int size,    // 默认每页 10 条
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String sort) {  // 默认为 null
@@ -52,7 +58,7 @@ public class TaskController {
     @PostMapping
     public Result<TaskResponse> createTask(
             @RequestAttribute("userId") Long userId,
-            @RequestBody TaskCreateRequest request) {
+            @Valid @RequestBody TaskCreateRequest request) {
         TaskResponse task = taskService.createTask(userId, request);
         return Result.success("创建成功", task);
     }
@@ -71,7 +77,7 @@ public class TaskController {
     public Result<TaskResponse> updateTask(
             @RequestAttribute("userId") Long userId,
             @PathVariable Long id,
-            @RequestBody TaskUpdateRequest request) {
+            @Valid @RequestBody TaskUpdateRequest request) {
         TaskResponse updatedTask = taskService.updateTask(userId, id, request);
         return Result.success("更新成功", updatedTask);
     }

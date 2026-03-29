@@ -19,6 +19,8 @@ import com.backend.dto.TaskPageResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -30,18 +32,31 @@ public class TaskServiceImpl implements TaskService{
     @Override
     public TaskPageResponse listTasks(Long userId, int page, int size,
                                       String status, String priority, String sort) {
-        // 动态查询
-        Pageable pageable;
+        // 定义允许排序的白名单
+        List<String> allowedSortFields = List.of("createdAt", "priority", "deadline", "status", "updatedAt");
+        
+        // 默认按创建时间降序排序
+        String field = "createdAt";
+        Sort.Direction direction = Sort.Direction.DESC;
+
+
+        // 解析前端传来的排序参数，格式为 "field,direction"，例如 "createdAt,asc"
         if (sort != null && !sort.isEmpty()) {
             String[] parts = sort.split(",");
-            String field = parts[0];
-            Sort.Direction direction = (parts.length > 1 && "desc".equalsIgnoreCase(parts[1]))
-                    ? Sort.Direction.DESC : Sort.Direction.ASC;
-            pageable = PageRequest.of(page - 1, size, Sort.by(direction, field));
-        } else {
-            pageable = PageRequest.of(page - 1, size, Sort.by(Sort.Direction.DESC, "createdAt"));
-        } // 默认按创建时间降序排序
+            String inputField = parts[0];
+            // 如果输入的排序字段在白名单中，则使用它，否则继续使用默认排序
+            if (allowedSortFields.contains(inputField)) {
+                field = inputField;
+                if (parts.length > 1 && "asc".equalsIgnoreCase(parts[1])) {
+                    direction = Sort.Direction.ASC;
+                }
+            } else {
+                throw new IllegalArgumentException("不支持的排序字段: " + inputField);
+            }
+        }
+        Pageable pageable = PageRequest.of(page - 1, size, Sort.by(direction, field));
 
+        // 构建动态查询条件
         Specification<Task> spec = (root, query, cb) -> cb.equal(root.get("userId"), userId);
         if (status != null && !status.isEmpty()) {
             TaskStatus statusEnum;
@@ -84,9 +99,9 @@ public class TaskServiceImpl implements TaskService{
     @Override
     @Transactional
     public TaskResponse createTask(Long userId, TaskCreateRequest request) {
-        // 校验标题
-        if (request.getTitle() == null || request.getTitle().trim().isEmpty()) {
-            throw new IllegalArgumentException("任务标题不能为空");
+        // 截止时间不能是过去
+        if (request.getDeadline().isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("截止时间不能是过去的时间");
         }
         Task task = new Task();
         task.setUserId(userId);
@@ -103,6 +118,8 @@ public class TaskServiceImpl implements TaskService{
         } else {
             task.setPriority(TaskPriority.MEDIUM);  // 优先级默认MEDIUM
         }
+        task.setCreatedAt(LocalDateTime.now());
+        task.setUpdatedAt(LocalDateTime.now());
         // 保存任务到数据库
         Task savedTask = taskRepository.save(task);
         // 返回任务响应
@@ -143,8 +160,13 @@ public class TaskServiceImpl implements TaskService{
             task.setPriority(request.getPriority());
         }
         if (request.getDeadline() != null) {
+            // 截止时间不能是过去
+            if (request.getDeadline().isBefore(LocalDateTime.now())) {
+                throw new IllegalArgumentException("截止时间不能是过去的时间");
+            }
             task.setDeadline(request.getDeadline());
         }
+        task.setUpdatedAt(LocalDateTime.now());
         Task updated = taskRepository.save(task);
         return new TaskResponse(updated);
     }
