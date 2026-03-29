@@ -6,6 +6,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import com.backend.repository.UserRepository;
 import com.backend.service.AuthService;
+import com.backend.util.JwtUtil;
 import com.backend.entity.User;
 
 @Service
@@ -14,6 +15,7 @@ public class AuthServiceImpl implements AuthService {
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
     private UserRepository userRepository;
+    private JwtUtil jwtUtil;
 
     @Override
     public void register(String username, String password) {
@@ -42,7 +44,19 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResponse login(String username, String password) {
-        // Implementation for user login
-        return null;
+        // 1. 查用户
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("用户名或密码错误"));
+
+        // 2. 校验密码
+        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            throw new RuntimeException("用户名或密码错误");
+        }
+
+        // 3. 生成JWT
+        String token = jwtUtil.generateToken(user.getId());
+
+        // 4. 返回结果
+        return new LoginResponse(token, user.getId(), user.getUsername());
     }
 }
