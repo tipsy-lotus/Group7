@@ -3,6 +3,7 @@ package com.backend.repository;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 import com.backend.entity.Task;
@@ -13,7 +14,7 @@ import com.backend.entity.Task.TaskStatus;
 /**
  * 任务数据访问层
  */
-public interface TaskRepository extends JpaRepository<Task, Long> {
+public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificationExecutor<Task> {
 
     /**
      * 根据用户ID查找该用户的所有任务
