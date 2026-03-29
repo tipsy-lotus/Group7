@@ -18,6 +18,7 @@ import com.backend.dto.TaskResponse;
 public class TaskServiceImpl implements TaskService{
     private final TaskRepository taskRepository;
 
+    // 创建任务
     @Override
     @Transactional
     public TaskResponse createTask(Long userId, TaskRequest request) {
@@ -25,7 +26,6 @@ public class TaskServiceImpl implements TaskService{
         if (request.getTitle() == null || request.getTitle().trim().isEmpty()) {
             throw new IllegalArgumentException("任务标题不能为空");
         }
-        // 创建新任务
         Task task = new Task();
         task.setUserId(userId);
         task.setTitle(request.getTitle());
@@ -68,5 +68,40 @@ public class TaskServiceImpl implements TaskService{
         }
         taskRepository.delete(task);
     }
-
+    
+    // 更新任务
+    @Override
+    @Transactional
+    public TaskResponse updateTask(Long userId, Long taskId, TaskRequest request) {
+        Task task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new RuntimeException("任务不存在"));
+        if (!task.getUserId().equals(userId)) {
+            throw new RuntimeException("无权修改该任务");
+        }
+        if (request.getTitle() != null && !request.getTitle().isEmpty()) {
+            task.setTitle(request.getTitle());
+        }
+        if (request.getDescription() != null) {
+            task.setDescription(request.getDescription());
+        }
+        if (request.getStatus() != null && !request.getStatus().isEmpty()) {
+            try {
+                task.setStatus(TaskStatus.valueOf(request.getStatus().toUpperCase()));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("无效的状态值: " + request.getStatus());
+            }
+        }
+        if (request.getPriority() != null && !request.getPriority().isEmpty()) {
+            try {
+                task.setPriority(TaskPriority.valueOf(request.getPriority().toUpperCase()));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("无效的优先级值: " + request.getPriority());
+            }
+        }
+        if (request.getDeadline() != null) {
+            task.setDeadline(request.getDeadline());
+        }
+        Task updated = taskRepository.save(task);
+        return new TaskResponse(updated);
+    }
 }
