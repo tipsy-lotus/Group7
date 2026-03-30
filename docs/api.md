@@ -176,8 +176,8 @@
   |------|------|------|--------|------|
   | title | string | 是 | - | 标题，长度1-100 |
   | description | string | 否 | - | 描述 |
-  | status | string | 否 | `TODO` | 状态：`TODO`、`DOING`、`DONE` |
-  | priority | string | 否 | `MEDIUM` | 优先级：`LOW`、`MEDIUM`、`HIGH` |
+  | status | enum | 否 | `TODO` | 状态：`TODO`、`DOING`、`DONE` |
+  | priority | enum | 否 | `MEDIUM` | 优先级：`LOW`、`MEDIUM`、`HIGH` |
   | deadline | datetime | 否 | - | 截止时间，ISO 8601格式 |
 - **响应数据**：
   - 成功：
@@ -209,8 +209,8 @@
     |------|------|------|
     | title | string | 新标题 |
     | description | string | 新描述 |
-    | status | string | 新状态（`TODO`、`DOING`、`DONE`） |
-    | priority | string | 新优先级（`LOW`、`MEDIUM`、`HIGH`） |
+    | status | enum | 新状态（`TODO`、`DOING`、`DONE`） |
+    | priority | enum | 新优先级（`LOW`、`MEDIUM`、`HIGH`） |
     | deadline | datetime | 新截止时间 |
 - **响应数据**：
   - 成功：
