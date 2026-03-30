@@ -8,6 +8,6 @@ import lombok.*;
 @AllArgsConstructor
 public class LoginResponse {
     private String token;
-    private Long id;
+    private Long userId;
     private String username;
 }
