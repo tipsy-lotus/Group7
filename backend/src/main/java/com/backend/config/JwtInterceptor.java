@@ -21,6 +21,12 @@ public class JwtInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
+
+        // OPTIONS请求直接放行，避免跨域预检请求被拦截导致前端无法访问接口
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            return true;
+        }
+
         // 读取请求头
         String authHeader = request.getHeader("Authorization");
 
