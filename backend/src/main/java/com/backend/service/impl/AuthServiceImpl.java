@@ -3,7 +3,7 @@ package com.backend.service.impl;
 import java.lang.reflect.Field;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.backend.dto.LoginResponse;
@@ -16,11 +16,12 @@ import com.backend.repository.UserRepository;
 import com.backend.service.AuthService;
 import com.backend.util.JwtUtil;
 
+
 @Service
 public class AuthServiceImpl implements AuthService {
 
     @Autowired
-    private BCryptPasswordEncoder passwordEncoder;
+    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private UserRepository userRepository;
