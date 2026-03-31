@@ -118,9 +118,9 @@
             "description": "完成详细的产品设计",
             "status": "TODO",
             "priority": "MEDIUM",
-            "deadline": "2025-04-10T23:59:59",
-            "createdAt": "2025-03-27T10:00:00",
-            "updatedAt": "2025-03-27T10:00:00"
+            "deadline": "2026-04-10 23:59:59",
+            "createdAt": "2026-03-27 10:00:00",
+            "updatedAt": "2026-03-27 10:00:00"
           }
         ]
       }
@@ -145,9 +145,9 @@
         "description": "完成详细的产品设计",
         "status": "TODO",
         "priority": "MEDIUM",
-        "deadline": "2025-04-10T23:59:59",
-        "createdAt": "2025-03-27T10:00:00",
-        "updatedAt": "2025-03-27T10:00:00"
+        "deadline": "2026-04-10 23:59:59",
+        "createdAt": "2026-03-27 10:00:00",
+        "updatedAt": "2026-03-27 10:00:00"
       }
     }
     ```
@@ -176,8 +176,8 @@
   |------|------|------|--------|------|
   | title | string | 是 | - | 标题，长度1-100 |
   | description | string | 否 | - | 描述 |
-  | status | enum | 否 | `TODO` | 状态：`TODO`、`DOING`、`DONE` |
-  | priority | enum | 否 | `MEDIUM` | 优先级：`LOW`、`MEDIUM`、`HIGH` |
+  | status | string | 否 | `TODO` | 状态：`TODO`、`DOING`、`DONE` |
+  | priority | string | 否 | `MEDIUM` | 优先级：`LOW`、`MEDIUM`、`HIGH` |
   | deadline | datetime | 否 | - | 截止时间，ISO 8601格式 |
 - **响应数据**：
   - 成功：
@@ -191,9 +191,9 @@
         "description": "...",
         "status": "TODO",
         "priority": "MEDIUM",
-        "deadline": "2025-04-10T23:59:59",
-        "createdAt": "2025-03-27T10:05:00",
-        "updatedAt": "2025-03-27T10:05:00"
+        "deadline": "2026-04-10 23:59:59",
+        "createdAt": "2026-03-27 10:05:00",
+        "updatedAt": "2026-03-27 10:05:00"
       }
     }
     ```
@@ -209,8 +209,8 @@
     |------|------|------|
     | title | string | 新标题 |
     | description | string | 新描述 |
-    | status | enum | 新状态（`TODO`、`DOING`、`DONE`） |
-    | priority | enum | 新优先级（`LOW`、`MEDIUM`、`HIGH`） |
+    | status | string | 新状态（`TODO`、`DOING`、`DONE`） |
+    | priority | string | 新优先级（`LOW`、`MEDIUM`、`HIGH`） |
     | deadline | datetime | 新截止时间 |
 - **响应数据**：
   - 成功：
@@ -224,9 +224,9 @@
         "description": "新描述",
         "status": "DOING",
         "priority": "HIGH",
-        "deadline": "2025-04-15T23:59:59",
-        "createdAt": "2025-03-27T10:00:00",
-        "updatedAt": "2025-03-27T11:00:00"
+        "deadline": "2026-04-15 23:59:59",
+        "createdAt": "2026-03-27 10:00:00",
+        "updatedAt": "2026-03-27 11:00:00"
       }
     }
     ```
@@ -259,7 +259,7 @@
   - `LOW`：低
   - `MEDIUM`：中
   - `HIGH`：高
-- **日期时间格式**：ISO 8601，例如 `2025-04-10T23:59:59`（UTC+8）。
+- **日期时间格式**："yyyy-MM-dd HH:mm:ss"，例如 `2026-04-10 23:59:59`。
 
 ## 注意事项
 - 所有任务操作均基于当前登录用户，后端自动实现数据隔离。
