@@ -1,20 +1,20 @@
 package com.backend.service.impl;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Service;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-
 import java.lang.reflect.Field;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import com.backend.dto.LoginResponse;
+import com.backend.entity.User;
+import com.backend.exception.BadRequestException;
+import com.backend.exception.BusinessException;
+import com.backend.exception.ConflictException;
+import com.backend.exception.UnauthorizedException;
 import com.backend.repository.UserRepository;
 import com.backend.service.AuthService;
 import com.backend.util.JwtUtil;
-import com.backend.entity.User;
-import com.backend.dto.LoginResponse;
-import com.backend.exception.BadRequestException;
-import com.backend.exception.ConflictException;
-import com.backend.exception.UnauthorizedException;
-import com.backend.exception.BusinessException;
 
 @Service
 public class AuthServiceImpl implements AuthService {
@@ -30,6 +30,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void register(String username, String password) {
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            throw new BadRequestException("用户名和密码不能为空");
+        }
+
         // 1. 校验用户名
         if (!username.matches("^[a-zA-Z0-9_]{4,20}$")) {
             throw new BadRequestException("用户名格式错误，只能包含字母、数字、下划线，长度4-20");
@@ -55,6 +59,10 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResponse login(String username, String password) {
+        if (username == null || username.isBlank() || password == null || password.isBlank()) {
+            throw new BadRequestException("用户名和密码不能为空");
+        }
+
         // 1. 查用户
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UnauthorizedException("用户名或密码错误"));

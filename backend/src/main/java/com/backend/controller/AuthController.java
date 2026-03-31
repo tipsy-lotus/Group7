@@ -20,7 +20,7 @@ public class AuthController {
     @PostMapping("/register")
     public Result<Void> register(@RequestBody RegisterRequest req) {
         authService.register(req.getUsername(), req.getPassword());
-        return Result.success("注册成功", null);
+        return Result.<Void>success("注册成功", null);
     }
 
     // 登录
