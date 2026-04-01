@@ -2,21 +2,21 @@ import request from '@/utils/http';
 import type { Task, TaskListResponse, CreateTaskData, UpdateTaskData } from '@/types/task';
 import type { LoginData, LoginRequestData, RegisterData } from '@/types/user';
 
-// 用户认证 API
+// 用户认证接口
 export const authApi = {
-  // 用户注册
+  // 注册
   async register(data: RegisterData) {
     return request.post<null>('/auth/register', data);
   },
-  // 用户登录
+  // 登录
   async login(data: LoginRequestData): Promise<LoginData> {
     return request.post<LoginData>('/auth/login', data);
   },
 };
 
-// 任务管理 API
+// 任务管理接口
 export const taskApi = {
-  // 获取任务列表 (支持分页、筛选、排序)
+  // 获取任务列表（支持分页、筛选和排序）
   async getTasks(params?: {
     page?: number;
     size?: number;

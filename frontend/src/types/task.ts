@@ -4,7 +4,7 @@ export interface Task {
   description?: string;
   status: 'TODO' | 'DOING' | 'DONE';
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
-  deadline?: string; // ISO 8601 格式字符串
+  deadline?: string; // 截止时间字符串
   createdAt: string;
   updatedAt: string;
 }

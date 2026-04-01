@@ -1,12 +1,36 @@
 <template>
   <div class="task-page">
     <header class="page-header">
-      <div>
+      <div class="hero-copy">
         <p class="eyebrow">任务管理</p>
-        <h1>{{ username }} 的任务面板</h1>
+        <h1>{{ greetingText }}，{{ username }}</h1>
+        <p class="hero-subtitle">今天也一步一步把任务推进下去。</p>
       </div>
       <button class="secondary-btn" @click="handleLogout">退出登录</button>
     </header>
+
+    <section class="stats-grid">
+      <article class="stat-card">
+        <span class="stat-label">任务总数</span>
+        <strong class="stat-value">{{ total }}</strong>
+        <span class="stat-note">当前筛选条件下的任务数量</span>
+      </article>
+      <article class="stat-card stat-card-todo">
+        <span class="stat-label">待办</span>
+        <strong class="stat-value">{{ todoCount }}</strong>
+        <span class="stat-note">适合优先开始处理</span>
+      </article>
+      <article class="stat-card stat-card-doing">
+        <span class="stat-label">进行中</span>
+        <strong class="stat-value">{{ doingCount }}</strong>
+        <span class="stat-note">正在推进中的事项</span>
+      </article>
+      <article class="stat-card stat-card-done">
+        <span class="stat-label">已完成</span>
+        <strong class="stat-value">{{ doneCount }}</strong>
+        <span class="stat-note">已经顺利完成的任务</span>
+      </article>
+    </section>
 
     <section class="panel">
       <div class="filters">
@@ -25,51 +49,14 @@
         </select>
 
         <select v-model="filters.sort" @change="reloadFromFirstPage">
-          <option value="">默认排序</option>
+          <option value="">创建时间降序（默认）</option>
           <option value="deadline,asc">截止时间升序</option>
           <option value="deadline,desc">截止时间降序</option>
-          <option value="createdAt,desc">创建时间降序</option>
+          <option value="createdAt,asc">创建时间升序</option>
         </select>
 
         <button class="secondary-btn" @click="resetFilters">重置筛选</button>
       </div>
-    </section>
-
-    <section class="panel">
-      <h2>创建任务</h2>
-      <form class="task-form" @submit.prevent="createNewTask">
-        <input
-          v-model.trim="newTask.title"
-          type="text"
-          placeholder="任务标题"
-          maxlength="100"
-          required
-        />
-        <p class="form-tip">标题不能为空，且最多 100 个字符。</p>
-        <textarea v-model.trim="newTask.description" placeholder="任务描述（可选）" />
-
-        <div class="form-grid">
-          <select v-model="newTask.priority">
-            <option value="LOW">低</option>
-            <option value="MEDIUM">中</option>
-            <option value="HIGH">高</option>
-          </select>
-
-          <select v-model="newTask.status">
-            <option value="TODO">待办</option>
-            <option value="DOING">进行中</option>
-            <option value="DONE">已完成</option>
-          </select>
-
-          <input v-model="newTask.deadline" type="datetime-local" required />
-        </div>
-
-        <p class="form-tip">截止时间不能为空，且必须晚于当前时间。</p>
-
-        <button class="primary-btn" type="submit" :disabled="creatingTask || !newTask.title">
-          {{ creatingTask ? '创建中...' : '创建任务' }}
-        </button>
-      </form>
     </section>
 
     <section class="panel">
@@ -82,36 +69,69 @@
       <p v-else-if="tasks.length === 0" class="empty-state">暂无任务，先创建一个吧。</p>
 
       <div v-else class="task-list">
-        <article v-for="task in tasks" :key="task.id" class="task-card">
+        <article
+          v-for="task in tasks"
+          :key="task.id"
+          class="task-card"
+          :class="[`task-card-${task.status.toLowerCase()}`, { 'task-card-urgent': isDeadlineSoon(task.deadline) }]"
+        >
           <div class="task-card-top">
-            <div>
-              <h3>{{ task.title }}</h3>
-              <p v-if="task.description">{{ task.description }}</p>
+            <div class="task-title-block">
+              <span class="status-bar" :class="`status-bar-${task.status.toLowerCase()}`" />
+              <div class="task-title-copy">
+                <div class="task-title-row">
+                  <h3>{{ task.title }}</h3>
+                  <span class="status-pill" :class="`status-pill-${task.status.toLowerCase()}`">
+                    {{ getStatusText(task.status) }}
+                  </span>
+                </div>
+                <p v-if="task.description">{{ task.description }}</p>
+              </div>
             </div>
 
-            <select
-              :value="task.status"
-              class="status-select"
-              @change="updateTaskStatus(task, ($event.target as HTMLSelectElement).value)"
-            >
-              <option value="TODO">待办</option>
-              <option value="DOING">进行中</option>
-              <option value="DONE">已完成</option>
-            </select>
+            <div class="task-inline-tools">
+              <span
+                v-if="task.deadline && isDeadlineSoon(task.deadline) && task.status !== 'DONE'"
+                class="deadline-alert"
+                :class="{ 'deadline-alert-overdue': isDeadlinePassed(task.deadline) }"
+              >
+                {{ isDeadlinePassed(task.deadline) ? '已逾期' : '即将到期' }}
+              </span>
+              <select
+                :value="task.status"
+                class="status-select"
+                @change="updateTaskStatus(task, ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="TODO">待办</option>
+                <option value="DOING">进行中</option>
+                <option value="DONE">已完成</option>
+              </select>
+            </div>
           </div>
 
           <div class="meta-row">
             <span :class="['badge', `priority-${task.priority.toLowerCase()}`]">
               {{ getPriorityText(task.priority) }}
             </span>
-            <span v-if="task.deadline">截止：{{ formatDisplayDate(task.deadline) }}</span>
+            <span v-if="task.deadline" :class="{ 'deadline-text-urgent': isDeadlineSoon(task.deadline) && task.status !== 'DONE' }">
+              截止：{{ formatDisplayDate(task.deadline) }}
+            </span>
             <span>创建：{{ formatDisplayDate(task.createdAt) }}</span>
           </div>
 
           <div class="actions">
-            <button class="secondary-btn" @click="openDetailDialog(task.id)">查看详情</button>
-            <button class="secondary-btn" @click="openEditDialog(task)">编辑任务</button>
-            <button class="danger-btn" @click="deleteTask(task.id)">删除</button>
+            <button class="icon-action-btn" @click="openDetailDialog(task.id)">
+              <span class="action-icon">◉</span>
+              <span>查看详情</span>
+            </button>
+            <button class="icon-action-btn" @click="openEditDialog(task)">
+              <span class="action-icon">✎</span>
+              <span>编辑任务</span>
+            </button>
+            <button class="icon-action-btn danger-action-btn" @click="deleteTask(task.id)">
+              <span class="action-icon">⌫</span>
+              <span>删除</span>
+            </button>
           </div>
         </article>
       </div>
@@ -125,6 +145,60 @@
           下一页
         </button>
       </div>
+    </section>
+
+    <section class="panel">
+      <div class="section-title create-header">
+        <h2>创建任务</h2>
+        <button class="secondary-btn" type="button" @click="toggleCreatePanel">
+          {{ createPanelExpanded ? '收起创建区' : '展开创建区' }}
+        </button>
+      </div>
+
+      <transition name="expand">
+        <form v-if="createPanelExpanded" class="task-form" @submit.prevent="createNewTask">
+          <input
+            v-model.trim="newTask.title"
+            type="text"
+            placeholder="任务标题"
+            maxlength="100"
+            required
+          />
+          <p class="form-tip">标题不能为空，且最多 100 个字符。</p>
+          <textarea v-model.trim="newTask.description" placeholder="任务描述（可选）" />
+
+          <div class="form-grid">
+            <label class="field-group">
+              <span class="field-label">优先级</span>
+              <select v-model="newTask.priority">
+                <option value="LOW">低</option>
+                <option value="MEDIUM">中</option>
+                <option value="HIGH">高</option>
+              </select>
+            </label>
+
+            <label class="field-group">
+              <span class="field-label">状态</span>
+              <select v-model="newTask.status">
+                <option value="TODO">待办</option>
+                <option value="DOING">进行中</option>
+                <option value="DONE">已完成</option>
+              </select>
+            </label>
+
+            <label class="field-group">
+              <span class="field-label">截止时间</span>
+              <input v-model="newTask.deadline" type="datetime-local" required />
+            </label>
+          </div>
+
+          <p class="form-tip">截止时间不能为空，且必须晚于当前时间。</p>
+
+          <button class="primary-btn" type="submit" :disabled="creatingTask">
+            {{ creatingTask ? '创建中...' : '创建任务' }}
+          </button>
+        </form>
+      </transition>
     </section>
 
     <div v-if="editingTaskId !== null" class="modal-mask" @click.self="closeEditDialog">
@@ -145,19 +219,28 @@
           <textarea v-model.trim="editForm.description" placeholder="任务描述（可选）" />
 
           <div class="form-grid">
-            <select v-model="editForm.priority">
-              <option value="LOW">低</option>
-              <option value="MEDIUM">中</option>
-              <option value="HIGH">高</option>
-            </select>
+            <label class="field-group">
+              <span class="field-label">优先级</span>
+              <select v-model="editForm.priority">
+                <option value="LOW">低</option>
+                <option value="MEDIUM">中</option>
+                <option value="HIGH">高</option>
+              </select>
+            </label>
 
-            <select v-model="editForm.status">
-              <option value="TODO">待办</option>
-              <option value="DOING">进行中</option>
-              <option value="DONE">已完成</option>
-            </select>
+            <label class="field-group">
+              <span class="field-label">状态</span>
+              <select v-model="editForm.status">
+                <option value="TODO">待办</option>
+                <option value="DOING">进行中</option>
+                <option value="DONE">已完成</option>
+              </select>
+            </label>
 
-            <input v-model="editForm.deadline" type="datetime-local" />
+            <label class="field-group">
+              <span class="field-label">截止时间</span>
+              <input v-model="editForm.deadline" type="datetime-local" />
+            </label>
           </div>
 
           <p class="form-tip">
@@ -166,7 +249,7 @@
 
           <div class="modal-actions">
             <button class="secondary-btn" type="button" @click="closeEditDialog">取消</button>
-            <button class="primary-btn" type="submit" :disabled="updatingTask || !editForm.title">
+            <button class="primary-btn" type="submit" :disabled="updatingTask">
               {{ updatingTask ? '保存中...' : '保存修改' }}
             </button>
           </div>
@@ -243,6 +326,7 @@ const serverTotalPages = ref(1);
 const editingTaskId = ref<number | null>(null);
 const detailTask = ref<Task | null>(null);
 const noticeMessage = ref('');
+const createPanelExpanded = ref(false);
 
 const filters = reactive({
   status: '' as '' | Task['status'],
@@ -267,6 +351,16 @@ const editForm = reactive<CreateTaskData>({
 });
 
 const totalPages = computed(() => Math.max(1, serverTotalPages.value));
+const todoCount = computed(() => tasks.value.filter((task) => task.status === 'TODO').length);
+const doingCount = computed(() => tasks.value.filter((task) => task.status === 'DOING').length);
+const doneCount = computed(() => tasks.value.filter((task) => task.status === 'DONE').length);
+const greetingText = computed(() => {
+  const hour = new Date().getHours();
+
+  if (hour < 12) return '上午好';
+  if (hour < 18) return '下午好';
+  return '晚上好';
+});
 
 const isFutureTime = (value?: string) => {
   if (!value) return false;
@@ -301,6 +395,17 @@ const getStatusText = (status: Task['status']) =>
     DOING: '进行中',
     DONE: '已完成',
   })[status];
+
+const isDeadlinePassed = (value?: string) => {
+  if (!value) return false;
+  return new Date(value.replace(' ', 'T')).getTime() < Date.now();
+};
+
+const isDeadlineSoon = (value?: string) => {
+  if (!value) return false;
+  const diff = new Date(value.replace(' ', 'T')).getTime() - Date.now();
+  return diff <= 1000 * 60 * 60 * 24 && diff > -1000 * 60 * 60 * 24 * 365;
+};
 
 const showNotice = (message: string) => {
   noticeMessage.value = message;
@@ -350,6 +455,10 @@ const resetForm = () => {
   newTask.deadline = '';
 };
 
+const toggleCreatePanel = () => {
+  createPanelExpanded.value = !createPanelExpanded.value;
+};
+
 const resetEditForm = () => {
   editForm.title = '';
   editForm.description = '';
@@ -359,7 +468,10 @@ const resetEditForm = () => {
 };
 
 const createNewTask = async () => {
-  if (!newTask.title) return;
+  if (!newTask.title) {
+    window.alert('请填写任务标题');
+    return;
+  }
   if (newTask.title.length > 100) {
     window.alert('任务标题不能超过 100 个字符');
     return;
@@ -386,6 +498,7 @@ const createNewTask = async () => {
 
     await taskApi.createTask(payload);
     resetForm();
+    createPanelExpanded.value = false;
     await loadTasks();
     showNotice('任务创建成功');
   } catch (error) {
@@ -432,7 +545,11 @@ const closeDetailDialog = () => {
 };
 
 const submitEditTask = async () => {
-  if (editingTaskId.value === null || !editForm.title) return;
+  if (editingTaskId.value === null) return;
+  if (!editForm.title) {
+    window.alert('请填写任务标题');
+    return;
+  }
   if (editForm.title.length > 100) {
     window.alert('任务标题不能超过 100 个字符');
     return;
@@ -534,6 +651,7 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+  padding: 8px 0 4px;
 }
 
 .eyebrow {
@@ -542,6 +660,66 @@ onMounted(() => {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.12em;
+}
+
+.hero-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.hero-subtitle {
+  color: #64748b;
+  font-size: 15px;
+}
+
+.stats-grid {
+  width: min(100%, 960px);
+  margin: 0 auto 20px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.stat-card {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(244, 248, 255, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+}
+
+.stat-card-todo {
+  background:
+    linear-gradient(180deg, rgba(239, 246, 255, 0.96) 0%, rgba(219, 234, 254, 0.92) 100%);
+}
+
+.stat-card-doing {
+  background:
+    linear-gradient(180deg, rgba(255, 247, 237, 0.96) 0%, rgba(254, 215, 170, 0.88) 100%);
+}
+
+.stat-card-done {
+  background:
+    linear-gradient(180deg, rgba(240, 253, 244, 0.96) 0%, rgba(187, 247, 208, 0.9) 100%);
+}
+
+.stat-label {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.stat-value {
+  font-size: 34px;
+  line-height: 1;
+  color: #0f172a;
+}
+
+.stat-note {
+  color: #475569;
+  font-size: 13px;
 }
 
 h1,
@@ -579,10 +757,26 @@ p {
   margin-bottom: 16px;
 }
 
+.create-header {
+  align-items: center;
+}
+
 .task-form {
   display: grid;
   gap: 12px;
   margin-top: 16px;
+}
+
+.field-group {
+  display: grid;
+  gap: 8px;
+  color: #334155;
+  font-size: 14px;
+}
+
+.field-label {
+  color: #475569;
+  font-size: 13px;
 }
 
 input,
@@ -644,10 +838,48 @@ textarea {
 }
 
 .task-card {
+  position: relative;
   border: 1px solid #e5edf7;
   border-radius: 18px;
   padding: 18px;
   background: #fff;
+  overflow: hidden;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.task-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  background: #cbd5e1;
+}
+
+.task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.1);
+}
+
+.task-card-todo::before {
+  background: #94a3b8;
+}
+
+.task-card-doing::before {
+  background: #f59e0b;
+}
+
+.task-card-done::before {
+  background: #22c55e;
+}
+
+.task-card-urgent {
+  border-color: #fdba74;
+  box-shadow: 0 14px 30px rgba(249, 115, 22, 0.12);
 }
 
 .task-card-top {
@@ -656,9 +888,79 @@ textarea {
   margin-bottom: 12px;
 }
 
+.task-title-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+}
+
+.status-bar {
+  width: 10px;
+  min-width: 10px;
+  height: 48px;
+  border-radius: 999px;
+  margin-top: 2px;
+}
+
+.status-bar-todo {
+  background: linear-gradient(180deg, #cbd5e1 0%, #94a3b8 100%);
+}
+
+.status-bar-doing {
+  background: linear-gradient(180deg, #fdba74 0%, #f59e0b 100%);
+}
+
+.status-bar-done {
+  background: linear-gradient(180deg, #86efac 0%, #22c55e 100%);
+}
+
+.task-title-copy {
+  flex: 1;
+}
+
+.task-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .task-card p {
   margin-top: 8px;
   color: #64748b;
+}
+
+.task-inline-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.status-pill-todo {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.status-pill-doing {
+  background: #ffedd5;
+  color: #c2410c;
+}
+
+.status-pill-done {
+  background: #dcfce7;
+  color: #166534;
 }
 
 .meta-row {
@@ -688,9 +990,56 @@ textarea {
   color: #b91c1c;
 }
 
+.deadline-alert {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.deadline-alert-overdue {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.deadline-text-urgent {
+  color: #c2410c;
+  font-weight: 700;
+}
+
 .status-select {
   width: auto;
   min-width: 120px;
+}
+
+.icon-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.danger-action-btn {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  min-width: 18px;
+  font-size: 14px;
 }
 
 .empty-state {
@@ -787,10 +1136,26 @@ textarea {
   transform: translateY(8px);
 }
 
+.expand-enter-active,
+.expand-leave-active {
+  transition: all 0.22s ease;
+  transform-origin: top;
+}
+
+.expand-enter-from,
+.expand-leave-to {
+  opacity: 0;
+  transform: scaleY(0.96);
+}
+
 @media (max-width: 640px) {
   .page-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
   }
 
   .task-card-top,
@@ -798,6 +1163,11 @@ textarea {
   .modal-actions {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .task-inline-tools {
+    width: 100%;
+    justify-content: flex-start;
   }
 
   .status-select {
