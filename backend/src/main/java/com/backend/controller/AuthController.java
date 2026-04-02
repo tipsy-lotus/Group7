@@ -1,13 +1,16 @@
 package com.backend.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import com.backend.service.AuthService;
+import com.backend.common.Result;
+import com.backend.dto.LoginRequest;
 import com.backend.dto.LoginResponse;
 import com.backend.dto.RegisterRequest;
-import com.backend.dto.LoginRequest;
-import com.backend.common.Result;
+import com.backend.service.AuthService;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -18,15 +21,15 @@ public class AuthController {
 
     // 注册
     @PostMapping("/register")
-    public Result<Void> register(@RequestBody RegisterRequest req) {
-        authService.register(req.getUsername(), req.getPassword());
+    public Result<Void> register(@RequestBody RegisterRequest registerRequest) {
+        authService.register(registerRequest.getUsername(), registerRequest.getPassword());
         return Result.<Void>success("注册成功", null);
     }
 
     // 登录
     @PostMapping("/login")
-    public Result<LoginResponse> login(@RequestBody LoginRequest req) {
-        LoginResponse res = authService.login(req.getUsername(), req.getPassword());
+    public Result<LoginResponse> login(@RequestBody LoginRequest loginRequest) {
+        LoginResponse res = authService.login(loginRequest.getUsername(), loginRequest.getPassword());
         return Result.success("登录成功", res);
     }
 }
