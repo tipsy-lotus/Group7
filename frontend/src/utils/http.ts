@@ -41,7 +41,7 @@ service.interceptors.response.use(
           localStorage.removeItem('token');
           localStorage.removeItem('username');
           localStorage.removeItem('userId');
-          router.push('/login');
+          void router.push('/login');
           break;
         case 403:
           alert(message || '您没有权限执行此操作');
@@ -74,7 +74,7 @@ const unwrapResponse = <T>(response: AxiosResponse<ApiResponse<T>>) => {
     localStorage.removeItem('token');
     localStorage.removeItem('username');
     localStorage.removeItem('userId');
-    router.push('/login');
+    void router.push('/login');
   }
 
   throw new Error(res.message || '请求失败');

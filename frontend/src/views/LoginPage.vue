@@ -9,6 +9,8 @@
           v-model.trim="loginForm.username"
           type="text"
           placeholder="请输入用户名"
+          autocomplete="username"
+          :disabled="loading"
           required
         />
 
@@ -18,13 +20,16 @@
           v-model.trim="loginForm.password"
           type="password"
           placeholder="请输入密码"
+          autocomplete="current-password"
+          :disabled="loading"
           required
         />
 
+        <p class="field-tip">支持直接按 Enter 提交，提交期间会锁定输入避免重复请求。</p>
         <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
 
         <button type="submit" :disabled="loading">
-          {{ loading ? '登录中...' : '登录' }}
+          {{ loading ? '登录中，请稍候...' : '登录' }}
         </button>
 
         <p class="switch-link">
@@ -37,6 +42,12 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 登录页面组件
+ * - 支持用户名/密码登录
+ * - 表单防重复提交 + Enter 快捷键
+ * - 登录成功后跳转任务管理页
+ */
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { authApi } from '@/api';
@@ -52,6 +63,10 @@ const loginForm = reactive({
 });
 
 const handleLogin = async () => {
+  if (loading.value) {
+    return;
+  }
+
   if (!loginForm.username || !loginForm.password) {
     errorMessage.value = '请输入用户名和密码';
     return;
@@ -120,6 +135,21 @@ input {
   border-radius: 10px;
   padding: 12px 14px;
   font-size: 15px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+input:disabled {
+  opacity: 0.72;
+  background: #f8fafc;
 }
 
 button {
@@ -142,6 +172,12 @@ button:disabled {
   margin: 0;
   color: #dc2626;
   font-size: 14px;
+}
+
+.field-tip {
+  margin: -2px 0 0;
+  color: #64748b;
+  font-size: 12px;
 }
 
 .switch-link {

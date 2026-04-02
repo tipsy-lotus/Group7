@@ -4,7 +4,7 @@ export interface Task {
   description?: string;
   status: 'TODO' | 'DOING' | 'DONE';
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
-  deadline?: string; // 截止时间字符串
+  deadline?: string;
   createdAt: string;
   updatedAt: string;
 }
