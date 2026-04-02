@@ -56,6 +56,12 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 注册页面组件
+ * - 用户名规则：字母/数字/下划线，4~20 位
+ * - 密码规则：至少 6 位，必须包含字母和数字
+ * - 注册成功后自动跳转登录页
+ */
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { authApi } from '@/api';

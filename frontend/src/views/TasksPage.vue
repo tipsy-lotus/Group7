@@ -356,6 +356,14 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 任务管理主页面
+ * - 任务列表（增删改查 + 分页）
+ * - 状态 / 优先级 / 排序筛选
+ * - 创建任务、编辑任务、任务详情弹窗
+ * - 防重复提交 + 截止时间校验
+ * - 退出登录
+ */
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { taskApi } from '@/api';

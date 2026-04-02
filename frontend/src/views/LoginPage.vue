@@ -42,6 +42,12 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * 登录页面组件
+ * - 支持用户名/密码登录
+ * - 表单防重复提交 + Enter 快捷键
+ * - 登录成功后跳转任务管理页
+ */
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { authApi } from '@/api';
