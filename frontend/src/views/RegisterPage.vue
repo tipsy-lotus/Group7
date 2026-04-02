@@ -10,6 +10,8 @@
           type="text"
           placeholder="4-20 位字母、数字或下划线"
           maxlength="20"
+          autocomplete="username"
+          :disabled="loading"
           required
         />
         <p class="field-tip">用户名只能包含字母、数字、下划线，长度 4-20 位。</p>
@@ -20,6 +22,8 @@
           v-model.trim="registerForm.password"
           type="password"
           placeholder="至少 6 位，需包含字母和数字"
+          autocomplete="new-password"
+          :disabled="loading"
           required
         />
         <p class="field-tip">密码必须包含字母和数字，且长度不少于 6 位。</p>
@@ -30,13 +34,16 @@
           v-model.trim="confirmPassword"
           type="password"
           placeholder="请再次输入密码"
+          autocomplete="new-password"
+          :disabled="loading"
           required
         />
 
+        <p class="field-tip">支持按 Enter 直接提交，提交期间会禁用输入避免重复注册。</p>
         <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
 
         <button type="submit" :disabled="loading">
-          {{ loading ? '注册中...' : '注册' }}
+          {{ loading ? '注册中，请稍候...' : '注册' }}
         </button>
 
         <p class="switch-link">
@@ -64,6 +71,10 @@ const registerForm = reactive({
 });
 
 const handleRegister = async () => {
+  if (loading.value) {
+    return;
+  }
+
   if (!registerForm.username || !registerForm.password) {
     errorMessage.value = '请输入用户名和密码';
     return;
@@ -140,6 +151,21 @@ input {
   border-radius: 10px;
   padding: 12px 14px;
   font-size: 15px;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+input:focus {
+  outline: none;
+  border-color: #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+}
+
+input:disabled {
+  opacity: 0.72;
+  background: #f8fafc;
 }
 
 button {

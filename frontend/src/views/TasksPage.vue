@@ -113,7 +113,10 @@
             <span :class="['badge', `priority-${task.priority.toLowerCase()}`]">
               {{ getPriorityText(task.priority) }}
             </span>
-            <span v-if="task.deadline" :class="{ 'deadline-text-urgent': isDeadlineSoon(task.deadline) && task.status !== 'DONE' }">
+            <span
+              v-if="task.deadline"
+              :class="{ 'deadline-text-urgent': isDeadlineSoon(task.deadline) && task.status !== 'DONE' }"
+            >
               截止：{{ formatDisplayDate(task.deadline) }}
             </span>
             <span>创建：{{ formatDisplayDate(task.createdAt) }}</span>
@@ -137,9 +140,7 @@
       </div>
 
       <div v-if="total > pageSize" class="pagination">
-        <button class="secondary-btn" :disabled="currentPage === 1" @click="prevPage">
-          上一页
-        </button>
+        <button class="secondary-btn" :disabled="currentPage === 1" @click="prevPage">上一页</button>
         <span>第 {{ currentPage }} 页 / 共 {{ totalPages }} 页</span>
         <button class="secondary-btn" :disabled="currentPage === totalPages" @click="nextPage">
           下一页
@@ -157,15 +158,27 @@
 
       <transition name="expand">
         <form v-if="createPanelExpanded" class="task-form" @submit.prevent="createNewTask">
-          <input
-            v-model.trim="newTask.title"
-            type="text"
-            placeholder="任务标题"
-            maxlength="100"
-            required
-          />
-          <p class="form-tip">标题不能为空，且最多 100 个字符。</p>
-          <textarea v-model.trim="newTask.description" placeholder="任务描述（可选）" />
+          <label class="field-group">
+            <span class="field-label">
+              任务标题
+              <span class="required-mark">*</span>
+            </span>
+            <input
+              v-model.trim="newTask.title"
+              type="text"
+              placeholder="请输入任务标题"
+              maxlength="100"
+              required
+            />
+          </label>
+          <p class="form-tip" :class="{ 'form-error': Boolean(createTitleError) }">
+            {{ createTitleError || '标题不能为空，且最多 100 个字符。' }}
+          </p>
+
+          <label class="field-group">
+            <span class="field-label">任务描述</span>
+            <textarea v-model.trim="newTask.description" placeholder="任务描述（可选）" />
+          </label>
 
           <div class="form-grid">
             <label class="field-group">
@@ -187,12 +200,23 @@
             </label>
 
             <label class="field-group">
-              <span class="field-label">截止时间</span>
-              <input v-model="newTask.deadline" type="datetime-local" required />
+              <span class="field-label">
+                截止时间
+                <span class="required-mark">*</span>
+              </span>
+              <input
+                v-model="newTask.deadline"
+                type="datetime-local"
+                :min="minDeadlineValue"
+                required
+                @focus="refreshDeadlineFloor"
+              />
             </label>
           </div>
 
-          <p class="form-tip">截止时间不能为空，且必须晚于当前时间。</p>
+          <p class="form-tip" :class="{ 'form-error': Boolean(createDeadlineError) }">
+            {{ createDeadlineError || '截止时间不能为空，且不能早于当前时间。' }}
+          </p>
 
           <button class="primary-btn" type="submit" :disabled="creatingTask">
             {{ creatingTask ? '创建中...' : '创建任务' }}
@@ -209,14 +233,27 @@
         </div>
 
         <form class="task-form" @submit.prevent="submitEditTask">
-          <input
-            v-model.trim="editForm.title"
-            type="text"
-            placeholder="任务标题"
-            maxlength="100"
-            required
-          />
-          <textarea v-model.trim="editForm.description" placeholder="任务描述（可选）" />
+          <label class="field-group">
+            <span class="field-label">
+              任务标题
+              <span class="required-mark">*</span>
+            </span>
+            <input
+              v-model.trim="editForm.title"
+              type="text"
+              placeholder="请输入任务标题"
+              maxlength="100"
+              required
+            />
+          </label>
+          <p class="form-tip" :class="{ 'form-error': Boolean(editTitleError) }">
+            {{ editTitleError || '标题不能为空，且最多 100 个字符。' }}
+          </p>
+
+          <label class="field-group">
+            <span class="field-label">任务描述</span>
+            <textarea v-model.trim="editForm.description" placeholder="任务描述（可选）" />
+          </label>
 
           <div class="form-grid">
             <label class="field-group">
@@ -238,13 +275,24 @@
             </label>
 
             <label class="field-group">
-              <span class="field-label">截止时间</span>
-              <input v-model="editForm.deadline" type="datetime-local" />
+              <span class="field-label">
+                截止时间
+                <span class="required-mark required-mark-soft">建议填写</span>
+              </span>
+              <input
+                v-model="editForm.deadline"
+                type="datetime-local"
+                :min="minDeadlineValue"
+                @focus="refreshDeadlineFloor"
+              />
             </label>
           </div>
 
-          <p class="form-tip">
-            标题最多 100 个字符；如截止时间留空，提交后将保持当前截止时间不变；如填写，则必须晚于当前时间。
+          <p class="form-tip" :class="{ 'form-error': Boolean(editDeadlineError) }">
+            {{
+              editDeadlineError ||
+              '如截止时间留空，提交后将保持当前截止时间不变；如填写，则不能早于当前时间。'
+            }}
           </p>
 
           <div class="modal-actions">
@@ -327,6 +375,7 @@ const editingTaskId = ref<number | null>(null);
 const detailTask = ref<Task | null>(null);
 const noticeMessage = ref('');
 const createPanelExpanded = ref(false);
+const deadlineFloor = ref(getCurrentDatetimeLocal());
 
 const filters = reactive({
   status: '' as '' | Task['status'],
@@ -350,13 +399,40 @@ const editForm = reactive<CreateTaskData>({
   deadline: '',
 });
 
+function getCurrentDatetimeLocal() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  const localDate = new Date(now.getTime() - offset * 60 * 1000);
+  return localDate.toISOString().slice(0, 16);
+}
+
+const refreshDeadlineFloor = () => {
+  deadlineFloor.value = getCurrentDatetimeLocal();
+};
+
 const totalPages = computed(() => Math.max(1, serverTotalPages.value));
 const todoCount = computed(() => tasks.value.filter((task) => task.status === 'TODO').length);
 const doingCount = computed(() => tasks.value.filter((task) => task.status === 'DOING').length);
 const doneCount = computed(() => tasks.value.filter((task) => task.status === 'DONE').length);
+const minDeadlineValue = computed(() => deadlineFloor.value);
+const createTitleError = computed(() => {
+  if (!newTask.title) return '';
+  return newTask.title.length > 100 ? '任务标题不能超过 100 个字符。' : '';
+});
+const editTitleError = computed(() => {
+  if (!editForm.title) return '';
+  return editForm.title.length > 100 ? '任务标题不能超过 100 个字符。' : '';
+});
+const createDeadlineError = computed(() => {
+  if (!newTask.deadline) return '';
+  return isFutureTime(newTask.deadline) ? '' : '截止时间不能早于当前时间。';
+});
+const editDeadlineError = computed(() => {
+  if (!editForm.deadline) return '';
+  return isFutureTime(editForm.deadline) ? '' : '截止时间不能早于当前时间。';
+});
 const greetingText = computed(() => {
   const hour = new Date().getHours();
-
   if (hour < 12) return '上午好';
   if (hour < 18) return '下午好';
   return '晚上好';
@@ -364,7 +440,7 @@ const greetingText = computed(() => {
 
 const isFutureTime = (value?: string) => {
   if (!value) return false;
-  return new Date(value).getTime() > Date.now();
+  return new Date(value).getTime() >= new Date(deadlineFloor.value).getTime();
 };
 
 const toApiDatetime = (value?: string) => {
@@ -383,18 +459,10 @@ const formatDisplayDate = (value?: string) => {
 };
 
 const getPriorityText = (priority: Task['priority']) =>
-  ({
-    LOW: '低优先级',
-    MEDIUM: '中优先级',
-    HIGH: '高优先级',
-  })[priority];
+  ({ LOW: '低优先级', MEDIUM: '中优先级', HIGH: '高优先级' })[priority];
 
 const getStatusText = (status: Task['status']) =>
-  ({
-    TODO: '待办',
-    DOING: '进行中',
-    DONE: '已完成',
-  })[status];
+  ({ TODO: '待办', DOING: '进行中', DONE: '已完成' })[status];
 
 const isDeadlinePassed = (value?: string) => {
   if (!value) return false;
@@ -456,6 +524,7 @@ const resetForm = () => {
 };
 
 const toggleCreatePanel = () => {
+  refreshDeadlineFloor();
   createPanelExpanded.value = !createPanelExpanded.value;
 };
 
@@ -468,6 +537,10 @@ const resetEditForm = () => {
 };
 
 const createNewTask = async () => {
+  if (creatingTask.value) return;
+
+  refreshDeadlineFloor();
+
   if (!newTask.title) {
     window.alert('请填写任务标题');
     return;
@@ -481,7 +554,7 @@ const createNewTask = async () => {
     return;
   }
   if (!isFutureTime(newTask.deadline)) {
-    window.alert('截止时间必须晚于当前时间');
+    window.alert('截止时间不能早于当前时间');
     return;
   }
 
@@ -519,6 +592,7 @@ const updateTaskStatus = async (task: Task, status: string) => {
 };
 
 const openEditDialog = (task: Task) => {
+  refreshDeadlineFloor();
   editingTaskId.value = task.id;
   editForm.title = task.title;
   editForm.description = task.description || '';
@@ -545,7 +619,10 @@ const closeDetailDialog = () => {
 };
 
 const submitEditTask = async () => {
-  if (editingTaskId.value === null) return;
+  if (editingTaskId.value === null || updatingTask.value) return;
+
+  refreshDeadlineFloor();
+
   if (!editForm.title) {
     window.alert('请填写任务标题');
     return;
@@ -555,7 +632,7 @@ const submitEditTask = async () => {
     return;
   }
   if (editForm.deadline && !isFutureTime(editForm.deadline)) {
-    window.alert('截止时间必须晚于当前时间');
+    window.alert('截止时间不能早于当前时间');
     return;
   }
 
@@ -627,6 +704,7 @@ const handleLogout = async () => {
 };
 
 onMounted(() => {
+  refreshDeadlineFloor();
   void loadTasks();
 });
 </script>
@@ -775,8 +853,23 @@ p {
 }
 
 .field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: #475569;
   font-size: 13px;
+  font-weight: 600;
+}
+
+.required-mark {
+  color: #dc2626;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.required-mark-soft {
+  color: #f97316;
+  font-size: 12px;
 }
 
 input,
@@ -794,6 +887,14 @@ select {
   border-radius: 12px;
   padding: 12px 14px;
   background: #fff;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.14);
 }
 
 textarea {
@@ -830,6 +931,14 @@ textarea {
   padding: 8px 12px;
   background: #f1f5f9;
   color: #475569;
+}
+
+.primary-btn:disabled,
+.secondary-btn:disabled,
+.danger-btn:disabled,
+.icon-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .task-list {
@@ -1108,9 +1217,14 @@ textarea {
 }
 
 .form-tip {
-  margin: 0;
+  margin: -4px 0 0;
   color: #64748b;
   font-size: 13px;
+}
+
+.form-error {
+  color: #dc2626;
+  font-weight: 600;
 }
 
 .toast-message {

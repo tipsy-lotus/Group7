@@ -1,25 +1,22 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
 
 const routes: RouteRecordRaw[] = [
-  { 
-    path: '/', 
-    redirect: '/login',
-  },
-  { 
-    path: '/login', 
-    name: 'Login', 
+  { path: '/', redirect: '/login' },
+  {
+    path: '/login',
+    name: 'Login',
     component: () => import('@/views/LoginPage.vue'),
     meta: { guestOnly: true },
   },
-  { 
-    path: '/register', 
-    name: 'Register', 
+  {
+    path: '/register',
+    name: 'Register',
     component: () => import('@/views/RegisterPage.vue'),
     meta: { guestOnly: true },
   },
-  { 
-    path: '/tasks', 
-    name: 'Tasks', 
+  {
+    path: '/tasks',
+    name: 'Tasks',
     component: () => import('@/views/TasksPage.vue'),
     meta: { requiresAuth: true },
   },
