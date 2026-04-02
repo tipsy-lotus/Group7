@@ -72,7 +72,7 @@ public class Task {
     /**
      * 截止时间
      */
-    @Column(name = "deadline")
+    @Column(nullable = false, name = "deadline")
     private LocalDateTime deadline;
 
     /**
