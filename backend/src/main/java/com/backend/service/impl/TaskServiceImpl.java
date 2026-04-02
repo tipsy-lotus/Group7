@@ -34,13 +34,14 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class TaskServiceImpl implements TaskService{
     private final TaskRepository taskRepository;
-
+    // 最大分页大小
+    private static final int MAX_PAGE_SIZE = 50;
     /**
      * 查看任务列表（支持状态、优先级筛选，多字段排序）
      *
      * @param userId  用户ID（筛选当前用户的任务，必传）
      * @param page    页码（从1开始，<=0时默认1）
-     * @param size    每页条数（<=0时默认10，>100时默认100）
+     * @param size    每页条数（<=0时默认10，>50时默认50）
      * @param status  任务状态筛选（可选值TODO/DOING/DONE，不传则不筛选）
      * @param priority 任务优先级筛选（可选值：LOW/MEDIUM/HIGH，不传则不筛选）
      * @param sort    排序参数（格式：字段名,方向，如"deadline,asc"；默认"createdAt,desc"）
@@ -49,8 +50,8 @@ public class TaskServiceImpl implements TaskService{
     @Override
     public TaskPageResponse listTasks(Long userId, int page, int size,
                                       String status, String priority, String sort) {
-        if (size > 100) {
-            size = 100;
+        if (size > MAX_PAGE_SIZE) {
+            size = MAX_PAGE_SIZE;
         }   
         // 定义允许排序的白名单
         List<String> allowedSortFields = List.of("createdAt", "priority", "deadline", "status", "updatedAt");
