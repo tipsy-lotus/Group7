@@ -178,7 +178,7 @@
   | description | string | 否 | - | 描述 |
   | status | string | 否 | `TODO` | 状态：`TODO`、`DOING`、`DONE` |
   | priority | string | 否 | `MEDIUM` | 优先级：`LOW`、`MEDIUM`、`HIGH` |
-  | deadline | datetime | 否 | - | 截止时间，ISO 8601格式 |
+  | deadline | datetime | 是 | - | 截止时间 |
 - **响应数据**：
   - 成功：
     ```json
