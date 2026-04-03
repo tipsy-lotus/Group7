@@ -115,15 +115,15 @@ npm run dev
 ### 基本用法
 1. 打开前端页面 `http://localhost:5173`
 2. 注册新账号或登录已有账号
-   ![alt text](.\docs\images\register.gif)
-   ![alt text](.\docs\images\login.gif)
+   ![alt text](./docs/images/register.gif)
+   ![alt text](./docs/images/login.gif)
 3. 进入任务管理页，可进行：
    - 创建任务（填写标题、描述、优先级、截止时间等）
 
    - 编辑或删除任务
    - 筛选、排序、分页浏览任务列表
    - 点击任务查看详情
-    ![alt text](.\docs\images\createtask.gif)
+    ![alt text](./docs/images/createtask.gif)
 ### 接口设计
 - 详细接口定义请参考 [接口文档](./docs/api.md)
 - 接口示例（调用任务列表）：
