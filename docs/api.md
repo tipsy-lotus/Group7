@@ -24,6 +24,35 @@
   - 非团队成员不能访问团队数据。
   - 团队成员 Member 只能修改分配给自己的任务状态，不能修改其他字段。
 
+## 字段枚举说明
+- **任务状态（status）**：
+  - `TODO`：待办
+  - `DOING`：进行中
+  - `DONE`：已完成
+- **优先级（priority）**：
+  - `LOW`：低
+  - `MEDIUM`：中
+  - `HIGH`：高
+- **日期时间格式**："yyyy-MM-dd HH:mm:ss"，例如 `2026-04-10 23:59:59`。
+
+## 角色权限说明
+| 操作 | Owner | Admin | Member |
+|------|-------|-------|--------|
+| 浏览团队中的所有任务 | √ | √ | √ |
+| 修改分配给自己的任务状态 | √ | √ | √ |
+| 创建任务 | √ | √ | × |
+| 修改任务全部字段 | √ | √ | × |
+| 删除任务 | √ | √ | × |
+| 分配任务给团队成员 | √ | √ | × |
+| 添加成员 | √ | × | × |
+| 将 Member 设置为 Admin | √ | × | × |
+| 将 Admin 设置回 Member | √ | × | × |
+
+## 注意事项
+- 所有任务操作均基于当前登录用户，后端自动实现数据隔离。
+- 前端需在请求拦截器中添加 Token，并在收到 401 时跳转登录页。
+  
+
 ## 接口列表
 
 ### 1. 注册登录
@@ -78,7 +107,7 @@
       "message": "登录成功",
       "data": {
         "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-        "id": 1,
+        "userId": 1,
         "username": "testuser"
       }
     }
@@ -461,18 +490,283 @@
   }
   ```
 
+### 4. 团队任务管理
+### 4.1 查看团队任务列表
 
-## 字段枚举说明
-- **任务状态（status）**：
-  - `TODO`：待办
-  - `DOING`：进行中
-  - `DONE`：已完成
-- **优先级（priority）**：
-  - `LOW`：低
-  - `MEDIUM`：中
-  - `HIGH`：高
-- **日期时间格式**："yyyy-MM-dd HH:mm:ss"，例如 `2026-04-10 23:59:59`。
+- **请求路径**：/teams/{teamId}/tasks
+- **请求方式**：GET
+- **认证**：需要
+- **权限要求**：团队成员均可访问
+- **路径参数**：
+  - **teamId**：团队 ID
+- **请求参数**：
 
-## 注意事项
-- 所有任务操作均基于当前登录用户，后端自动实现数据隔离。
-- 前端需在请求拦截器中添加 Token，并在收到 401 时跳转登录页。
+| 参数 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| page | int | 1 | 页码，从 1 开始 |
+| size | int | 10 | 每页条数 |
+| status | string | 无 | 状态筛选：`TODO` / `DOING` / `DONE` |
+| priority | string | 无 | 优先级筛选：`LOW` / `MEDIUM` / `HIGH` |
+| sort | string | 无 | 排序字段，如 `deadline,asc` 或 `createdAt,desc` |
+
+- **响应数据**：
+  - 成功：
+  ```json
+  {
+    "code": 0,
+    "message": "success",
+    "data": {
+      "total": 8,
+      "page": 1,
+      "size": 10,
+      "totalPages": 1,
+      "tasks": [
+        {
+          "id": 11,
+          "title": "团队任务示例",
+          "description": "完成 Lab2 开发",
+          "status": "TODO",
+          "priority": "HIGH",
+          "deadline": "2026-05-20 23:59:59",
+          "assigneeId": 3,
+          "createdAt": "2026-04-29 12:00:00",
+          "updatedAt": "2026-04-29 12:00:00"
+        }
+      ]
+    }
+  }
+  ```
+  - 失败示例：
+  ```json
+  {
+  "code": 403,
+  "message": "无权访问该团队",
+  "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "团队不存在",
+    "data": null
+  }
+  ```
+
+### 4.2 查看团队任务详情
+
+- **请求路径**：/teams/{teamId}/tasks/{taskId}
+- **请求方式**：GET
+- **认证**：需要
+- **权限要求**：团队成员均可访问
+- **路径参数**：
+  - **teamId**：团队 ID
+  - **taskId**：任务 ID
+
+- **响应数据**：
+  - 成功：
+  ```json
+  {
+  "code": 0,
+  "message": "success",
+  "data": {
+    "id": 11,
+    "title": "团队任务示例",
+    "description": "完成 Lab2 开发",
+    "status": "TODO",
+    "priority": "HIGH",
+    "deadline": "2026-05-20 23:59:59",
+    "assigneeId": 3,
+    "createdAt": "2026-04-29 12:00:00",
+    "updatedAt": "2026-04-29 12:00:00"
+    }
+  }
+  ```
+  - 失败示例：
+  ```json
+  {
+    "code": 403,
+    "message": "无权访问该团队任务",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "团队不存在",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "任务不存在",
+    "data": null
+  }
+  ```
+
+### 4.3 创建团队任务
+
+- **请求路径**：/teams/{teamId}/tasks
+- **请求方式**：POST
+- **认证**：需要
+- **权限要求**：仅Owner / Admin
+- **路径参数**：
+  - **teamId**：团队 ID
+- **请求参数**：
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| title | string | 是 | 任务标题，长度不超过 100 |
+| description | string | 否 | 任务描述 |
+| priority | string | 否 | 优先级：LOW / MEDIUM / HIGH，默认 MEDIUM |
+| deadline | datetime | 是 | 截止时间 |
+| assigneeId | long | 否 | 分配给的团队成员 ID，可为空 |
+- **响应数据**：
+  - 成功：
+  ```json
+  {
+    "code": 0,
+    "message": "创建成功",
+    "data": {
+      "id": 11,
+      "title": "团队任务示例",
+      "description": "完成 Lab2 开发",
+      "status": "TODO",
+      "priority": "HIGH",
+      "deadline": "2026-05-20 23:59:59",
+      "assigneeId": 3,
+      "createdAt": "2026-04-29 12:00:00",
+      "updatedAt": "2026-04-29 12:00:00"
+    }
+  }
+  ```
+  - 失败示例：
+  ```json
+  {
+    "code": 403,
+    "message": "无权执行该操作",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 400,
+    "message": "只能将任务分配给团队成员",
+    "data": null
+  }
+  ```
+
+### 4.4 修改团队任务
+- **请求路径**：/teams/{teamId}/tasks/{taskId}
+- **请求方式**：PUT
+- **认证**：需要
+- **权限要求**：
+  - Owner / Admin：可修改全部字段
+  - Member：只能修改分配给自己的任务状态
+- **路径参数**：
+  - **teamId**：团队 ID
+  - **taskId**：任务 ID
+- **请求参数**：
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| title | string | 否 | 新标题 |
+| description | string | 否 | 新描述 |
+| status | string | 否 | 新状态：TODO / DOING / DONE |
+| priority | string | 否 | 新优先级：LOW / MEDIUM / HIGH |
+| deadline | datetime | 否 | 新截止时间 |
+| assigneeId | long | 否 | 新分配对象 |
+
+- **响应数据**：
+  - 成功：
+  ```json
+  {
+    "code": 0,
+    "message": "更新成功",
+    "data": {
+      "id": 11,
+      "title": "更新后的团队任务",
+      "description": "新的任务描述",
+      "status": "DOING",
+      "priority": "HIGH",
+      "deadline": "2026-05-22 20:00:00",
+      "assigneeId": 3,
+      "createdAt": "2026-04-29 12:00:00",
+      "updatedAt": "2026-04-29 15:00:00"
+    }
+  }
+  ```
+  - 失败示例：
+  ```json
+  {
+    "code": 403,
+    "message": "无权执行该操作",
+    "data": null
+  }
+  ```
+
+### 4.5 删除团队任务
+- **请求路径**：/teams/{teamId}/tasks/{taskId}
+- **请求方式**：DELETE
+- **认证**：需要
+- **权限要求**：仅Owner / Admin
+- **路径参数**：
+  - **teamId**：团队 ID
+  - **taskId**：任务 ID
+
+- **响应数据**：
+  - 成功：
+  ```json
+  {
+    "code": 0,
+    "message": "删除成功",
+    "data": null
+  }
+  ```
+  - 失败示例：
+  ```json
+  {
+    "code": 403,
+    "message": "无权执行该操作",
+    "data": null
+  }
+  ```
+
+### 4.6 分配团队任务
+- **请求路径**：/teams/{teamId}/tasks/{taskId}/assignee
+- **请求方式**：PUT
+- **认证**：需要
+- **权限要求**：仅Owner / Admin
+- **路径参数**：
+  - **teamId**：团队 ID
+  - **taskId**：任务 ID
+- **请求参数**：
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| assigneeId | long | 是 | 分配给的团队成员 ID |
+- **响应数据**：
+  - 成功：
+  ```json
+  {
+    "code": 0,
+    "message": "分配成功",
+    "data": {
+      "id": 11,
+      "title": "团队任务示例",
+      "description": "完成 Lab2 开发",
+      "status": "TODO",
+      "priority": "HIGH",
+      "deadline": "2026-05-20 23:59:59",
+      "assigneeId": 4,
+      "createdAt": "2026-04-29 12:00:00",
+      "updatedAt": "2026-04-29 16:00:00"
+    }
+  }
+  ```
+  - 失败示例：
+  ```json
+  {
+    "code": 403,
+    "message": "无权执行该操作",
+    "data": null
+  }
+  ```
+
