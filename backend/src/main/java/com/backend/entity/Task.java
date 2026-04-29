@@ -84,6 +84,22 @@ public class Task {
     private Long userId;
 
     /**
+     * 所属团队ID（外键）
+     * - 关联 teams 表的 id
+     * - 团队任务时非空，个人任务时可空
+     */
+    @Column(name = "team_id")
+    private Long teamId;
+
+    /**
+     * 被分配执行的用户ID（外键）
+     * - 关联 users 表的 id
+     * - 团队任务时使用，表示任务分配给谁执行
+     * - 个人任务时可空
+     */
+    @Column(name = "assignee_id")
+    private Long assigneeId;
+    /**
      * 创建时间
      */
     @Column(name = "created_at")
@@ -121,6 +137,28 @@ public class Task {
         this.priority = priority;
         this.deadline = deadline;
         this.userId = userId;
+    }
+
+    /**
+     * 业务构造方法（创建团队任务时使用）
+     * 
+     * @param title       任务标题
+     * @param description 任务描述
+     * @param priority    优先级
+     * @param deadline    截止时间
+     * @param userId      所属用户ID（任务创建者）
+     * @param teamId      所属团队ID
+     * @param assigneeId  被分配执行的用户ID（可为null，表示暂未分配）
+     */
+    public Task(String title, String description, TaskPriority priority, LocalDateTime deadline,
+            Long userId, Long teamId, Long assigneeId) {
+        this.title = title;
+        this.description = description;
+        this.priority = priority;
+        this.deadline = deadline;
+        this.userId = userId;
+        this.teamId = teamId;
+        this.assigneeId = assigneeId;
     }
 
     /**
