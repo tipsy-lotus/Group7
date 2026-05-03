@@ -9,10 +9,13 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-// 任务功能：创建任务请求
 @Data
+@AllArgsConstructor
+@NoArgsConstructor
 public class TaskCreateRequest {
 
     @NotBlank(message = "标题不能为空")
@@ -28,6 +31,8 @@ public class TaskCreateRequest {
     @NotNull(message = "截止时间不能为空")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime deadline;
+
+    private Long teamId;
 
     private Long assigneeId;
 }
