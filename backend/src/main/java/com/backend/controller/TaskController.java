@@ -33,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 @Validated
 public class TaskController {
+
     private final TaskService taskService;
 
     /**
@@ -44,6 +45,7 @@ public class TaskController {
      * @param status   任务状态（可选）
      * @param priority 任务优先级（可选）
      * @param sort     排序方式（可选）
+     * @param teamId   团队ID（可选）
      * @return 任务分页响应结果
      */
     @GetMapping
@@ -53,9 +55,9 @@ public class TaskController {
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数必须大于0") int size,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
-            @RequestParam(required = false) String sort) {
-        TaskPageResponse result = taskService.listTasks(userId, page, size, status, priority, sort);
-        return Result.success(result);
+            @RequestParam(required = false) String sort,
+            @RequestParam(required = false) Long teamId) {
+        return Result.success(taskService.listTasks(userId, page, size, status, priority, sort, teamId));
     }
 
     /**
@@ -69,8 +71,7 @@ public class TaskController {
     public Result<TaskResponse> getTask(
             @RequestAttribute("userId") Long userId,
             @PathVariable Long id) {
-        TaskResponse task = taskService.getTaskById(userId, id);
-        return Result.success(task);
+        return Result.success(taskService.getTaskById(userId, id));
     }
 
     /**
@@ -119,5 +120,4 @@ public class TaskController {
         TaskResponse updatedTask = taskService.updateTask(userId, id, request);
         return Result.success("更新成功", updatedTask);
     }
-
 }
