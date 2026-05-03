@@ -1,0 +1,76 @@
+package com.backend.controller;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.backend.common.Result;
+import com.backend.dto.CreateTeamRequest;
+import com.backend.dto.TeamResponse;
+import com.backend.service.TeamService;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+/**
+ * 团队管理Controller
+ * 
+ * 处理团队相关的HTTP请求
+ */
+@RestController
+@RequestMapping("/api/teams")
+@RequiredArgsConstructor
+public class TeamController {
+
+    private final TeamService teamService;
+
+    /**
+     * 创建团队
+     * 
+     * POST /api/teams
+     * Authorization: Bearer {token}
+     * 
+     * 请求体：
+     * {
+     * "name": "团队名称",
+     * "description": "团队描述（可选）"
+     * }
+     * 
+     * 成功响应 (200)：
+     * {
+     * "code": 0,
+     * "message": "创建团队成功",
+     * "data": {
+     * "id": 1,
+     * "name": "团队名称",
+     * "description": "团队描述",
+     * "ownerId": 123,
+     * "createdAt": "2026-05-04 10:00:00",
+     * "updatedAt": "2026-05-04 10:00:00"
+     * }
+     * }
+     */
+    @PostMapping
+    public ResponseEntity<Result<TeamResponse>> createTeam(
+            @Valid @RequestBody CreateTeamRequest request,
+            HttpServletRequest httpRequest) {
+
+        // 从请求头中获取用户ID（由JwtInterceptor设置）
+        Long userId = (Long) httpRequest.getAttribute("userId");
+
+        // 调用Service创建团队
+        TeamResponse teamResponse = teamService.createTeam(
+                userId,
+                request.getName(),
+                request.getDescription());
+
+        // 返回201 Created和响应数据
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(Result.success("创建团队成功", teamResponse));
+    }
+}
