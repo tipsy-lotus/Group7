@@ -93,88 +93,105 @@ public class TaskServiceImpl implements TaskService {
     @Override
     @Transactional
     public TaskResponse createTask(Long userId, TaskCreateRequest request) {
-        // 截止时间不能是过去
-        if (request.getDeadline().isBefore(LocalDateTime.now())) {
-            throw new BadRequestException("截止时间不能是过去的时间");
-        }
+        validateDeadline(request.getDeadline());
+
         Task task = new Task();
         task.setUserId(userId);
+        task.setTeamId(request.getTeamId());
+
+        if (request.getTeamId() == null) { // 个人任务
+            if (request.getAssigneeId() != null) {
+                throw new BadRequestException("个人任务不支持指定负责人");
+            }
+            task.setAssigneeId(null);
+        } else { // 团队任务
+            ensureAdminOrOwner(request.getTeamId(), userId); // 权限校验
+            Long assigneeId = request.getAssigneeId();
+            if (assigneeId != null && !isTeamMember(request.getTeamId(), assigneeId)) {
+                throw new BadRequestException("任务只能分配给当前团队成员");
+            }
+            task.setAssigneeId(assigneeId);
+        }
+
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
+        task.setStatus(Optional.ofNullable(request.getStatus()).orElse(TaskStatus.TODO));
+        task.setPriority(Optional.ofNullable(request.getPriority()).orElse(TaskPriority.MEDIUM));
         task.setDeadline(request.getDeadline());
-        if (request.getStatus() != null) {
-            task.setStatus(request.getStatus());
-        } else {
-            task.setStatus(TaskStatus.TODO);        // 状态默认TODO
-        }
-        if (request.getPriority() != null) {
-            task.setPriority(request.getPriority());
-        } else {
-            task.setPriority(TaskPriority.MEDIUM);  // 优先级默认MEDIUM
-        }
-        task.setCreatedAt(LocalDateTime.now());
-        task.setUpdatedAt(LocalDateTime.now());
-        // 保存任务到数据库
-        Task savedTask = taskRepository.save(task);
-        // 返回任务响应
-        return new TaskResponse(savedTask);
-    }
 
+        return new TaskResponse(taskRepository.save(task));
+    }
+    
     /**
      * 删除任务
      *
-     * @param userId  用户ID（用于校验任务归属权，必传）
+     * @param userId  用户ID（必传）
      * @param taskId  任务ID（必传）
      */
     @Override
     @Transactional
     public void deleteTask(Long userId, Long taskId) {
-        Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new NotFoundException("任务不存在"));
-        if (!task.getUserId().equals(userId)) {
-            throw new ForbiddenException("无权删除该任务");
+        Task task = findTask(taskId);
+        if (task.getTeamId() == null) {
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("没有权限删除该个人任务");
+            }
+        } else {
+            ensureAdminOrOwner(task.getTeamId(), userId);
         }
         taskRepository.delete(task);
     }
-    
+
     /**
      * 更新任务
      *
-     * @param userId  用户ID（用于校验任务归属权，必传）
+     * @param userId  用户ID（必传）
      * @param taskId  任务ID（必传）
-     * @param request 任务更新请求对象
-     * @return 任务响应对象，包含更新后的任务信息
+     * @param request 任务更新请求对象，包含可更新的字段信息
+     * @return 更新后的任务响应对象
      */
     @Override
     @Transactional
     public TaskResponse updateTask(Long userId, Long taskId, TaskUpdateRequest request) {
-        Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new NotFoundException("任务不存在"));
-        if (!task.getUserId().equals(userId)) {
-            throw new ForbiddenException("无权修改该任务");
-        }
-        if (request.getTitle() != null && !request.getTitle().isEmpty()) {
-            task.setTitle(request.getTitle());
-        }
-        if (request.getDescription() != null) {
-            task.setDescription(request.getDescription());
-        }
-        if (request.getStatus() != null) {
-            task.setStatus(request.getStatus());
-        }
-        if (request.getPriority() != null) {
-            task.setPriority(request.getPriority());
-        }
-        if (request.getDeadline() != null) {
-            // 截止时间不能是过去
-            if (request.getDeadline().isBefore(LocalDateTime.now())) {
-                throw new BadRequestException("截止时间不能是过去的时间");
+        Task task = findTask(taskId);
+
+        if (task.getTeamId() == null) {
+            // 个人任务
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("没有权限更新该个人任务");
             }
-            task.setDeadline(request.getDeadline());
+            if (request.getAssigneeId() != null) {
+                throw new BadRequestException("个人任务不支持指定负责人");
+            }
+            applyTaskUpdate(task, request);
+        } else {
+            // 团队任务
+            TeamMember member = checkTeamPermission(task.getTeamId(), userId);
+            Role role = member.getRole();
+
+            if (role == Role.MEMBER) {
+                // Member只能修改自己任务的状态
+                if (!userId.equals(task.getAssigneeId())) {
+                    throw new ForbiddenException("团队成员只能操作分配给自己的任务");
+                }
+                if (request.getStatus() == null ||
+                        request.getTitle() != null || request.getDescription() != null ||
+                        request.getPriority() != null || request.getDeadline() != null ||
+                        request.getAssigneeId() != null) {
+                    throw new ForbiddenException("团队成员只能修改任务状态");
+                }
+                task.setStatus(request.getStatus());
+            } else { // ADMIN or OWNER
+                if (request.getAssigneeId() != null && !isTeamMember(task.getTeamId(), request.getAssigneeId())) {
+                    throw new BadRequestException("任务只能分配给当前团队成员");
+                }
+                applyTaskUpdate(task, request);
+                if (request.getAssigneeId() != null) {
+                    task.setAssigneeId(request.getAssigneeId());
+                }
+            }
         }
-        task.setUpdatedAt(LocalDateTime.now());
-        Task updated = taskRepository.save(task);
-        return new TaskResponse(updated);
+        return new TaskResponse(taskRepository.save(task));
     }
 
     // 私有辅助方法 
@@ -261,4 +278,41 @@ public class TaskServiceImpl implements TaskService {
         }
     }
     
+    private void validateDeadline(LocalDateTime deadline) {
+        if (deadline.isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("截止时间不能为过去的时间");
+        }
+    }
+
+    private void ensureAdminOrOwner(Long teamId, Long userId) {
+        Role role = checkTeamPermission(teamId, userId).getRole();
+        if (role != Role.ADMIN && role != Role.OWNER) {
+            throw new ForbiddenException("只有拥有者或管理员才能执行此操作");
+        }
+    }
+
+    private void applyTaskUpdate(Task task, TaskUpdateRequest request) {
+        if (request.getTitle() != null && !request.getTitle().isBlank()) {
+            task.setTitle(request.getTitle());
+        }
+        if (request.getDescription() != null) {
+            task.setDescription(request.getDescription());
+        }
+        if (request.getStatus() != null) {
+            task.setStatus(request.getStatus());
+        }
+        if (request.getPriority() != null) {
+            task.setPriority(request.getPriority());
+        }
+        if (request.getDeadline() != null) {
+            validateDeadline(request.getDeadline());
+            task.setDeadline(request.getDeadline());
+        }
+        task.setUpdatedAt(LocalDateTime.now());
+    }
+
+    private boolean isTeamMember(Long teamId, Long userId) {
+        return teamMemberRepository.existsByTeamIdAndUserId(teamId, userId);
+    }
+
 }
