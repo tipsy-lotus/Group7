@@ -1,7 +1,10 @@
 package com.backend.controller;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.backend.common.Result;
 import com.backend.dto.CreateTeamRequest;
+import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamResponse;
 import com.backend.service.TeamService;
 
@@ -72,5 +76,43 @@ public class TeamController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(Result.success("创建团队成功", teamResponse));
+    }
+
+    /**
+     * 查询我加入的所有团队
+     * 
+     * GET /api/teams
+     * Authorization: Bearer {token}
+     * 
+     * 成功响应 (200)：
+     * {
+     * "code": 0,
+     * "message": "查询成功",
+     * "data": [
+     * {
+     * "teamId": 1,
+     * "teamName": "团队A",
+     * "role": "OWNER"
+     * },
+     * {
+     * "teamId": 2,
+     * "teamName": "团队B",
+     * "role": "MEMBER"
+     * }
+     * ]
+     * }
+     */
+    @GetMapping
+    public ResponseEntity<Result<List<MyTeamResponse>>> getMyTeams(HttpServletRequest httpRequest) {
+        // 从请求头中获取用户ID（由JwtInterceptor设置）
+        Long userId = (Long) httpRequest.getAttribute("userId");
+
+        // 调用Service查询用户的所有团队
+        List<MyTeamResponse> myTeams = teamService.getMyTeams(userId);
+
+        // 返回200 OK和响应数据
+        return ResponseEntity
+                .status(HttpStatus.OK)
+                .body(Result.success("查询成功", myTeams));
     }
 }

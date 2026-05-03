@@ -1,8 +1,12 @@
 package com.backend.service.impl;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamResponse;
 import com.backend.entity.Team;
 import com.backend.entity.TeamMember;
@@ -81,5 +85,36 @@ public class TeamServiceImpl implements TeamService {
                 savedTeam.getOwnerId(),
                 savedTeam.getCreatedAt(),
                 savedTeam.getUpdatedAt());
+    }
+
+    /**
+     * 查询我加入的所有团队
+     */
+    @Override
+    public List<MyTeamResponse> getMyTeams(Long userId) {
+        // 1. 参数校验
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("用户ID不合法");
+        }
+
+        // 2. 检查用户是否存在
+        if (!userRepository.existsById(userId)) {
+            throw new NotFoundException("用户不存在");
+        }
+
+        // 3. 查询用户加入的所有团队
+        List<TeamMember> teamMembers = teamMemberRepository.findByUserId(userId);
+
+        // 4. 转换为MyTeamResponse
+        List<MyTeamResponse> myTeams = teamMembers.stream()
+                .map(member -> {
+                    Team team = teamRepository.findById(member.getTeamId())
+                            .orElseThrow(() -> new NotFoundException("团队不存在"));
+                    return new MyTeamResponse(team.getId(), team.getName(), member.getRole());
+                })
+                .collect(Collectors.toList());
+
+        log.info("查询用户的团队列表成功: userId={}, teamCount={}", userId, myTeams.size());
+        return myTeams;
     }
 }

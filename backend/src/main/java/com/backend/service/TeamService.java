@@ -1,5 +1,8 @@
 package com.backend.service;
 
+import java.util.List;
+
+import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamResponse;
 
 /**
@@ -26,4 +29,13 @@ public interface TeamService {
      * @throws com.backend.exception.NotFoundException   用户不存在
      */
     TeamResponse createTeam(Long userId, String teamName, String description);
+
+    /**
+     * 查询我加入的所有团队
+     * 
+     * @param userId 用户ID
+     * @return 我加入的团队列表及我在各团队中的角色
+     * @throws com.backend.exception.NotFoundException 用户不存在
+     */
+    List<MyTeamResponse> getMyTeams(Long userId);
 }
