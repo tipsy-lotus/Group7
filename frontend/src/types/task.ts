@@ -5,6 +5,9 @@ export interface Task {
   status: 'TODO' | 'DOING' | 'DONE';
   priority: 'LOW' | 'MEDIUM' | 'HIGH';
   deadline?: string;
+  userId?: number;
+  teamId?: number | null;
+  assigneeId?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -23,6 +26,8 @@ export interface CreateTaskData {
   status?: 'TODO' | 'DOING' | 'DONE';
   priority?: 'LOW' | 'MEDIUM' | 'HIGH';
   deadline?: string;
+  teamId?: number | null;
+  assigneeId?: number | null;
 }
 
 export interface UpdateTaskData extends Partial<CreateTaskData> {}

@@ -69,7 +69,7 @@ public class TeamController {
          * GET /api/teams/my
          * Authorization: Bearer {token}
          */
-        @GetMapping
+        @GetMapping("/my")
         public ResponseEntity<Result<List<MyTeamResponse>>> getMyTeams(HttpServletRequest httpRequest) {
                 // 从请求头中获取用户ID（由JwtInterceptor设置）
                 Long userId = (Long) httpRequest.getAttribute("userId");
