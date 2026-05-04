@@ -73,9 +73,12 @@
             <h3>{{ team.teamName }}</h3>
             <p>团队 ID：{{ team.teamId }}</p>
           </div>
-          <span class="role-pill" :class="`role-pill-${team.role.toLowerCase()}`">
-            {{ roleText[team.role] }}
-          </span>
+          <div class="team-card-actions">
+            <span class="role-pill" :class="`role-pill-${team.role.toLowerCase()}`">
+              {{ roleText[team.role] }}
+            </span>
+            <RouterLink class="secondary-btn" :to="`/teams/${team.teamId}`">进入团队</RouterLink>
+          </div>
         </article>
       </div>
     </section>
@@ -347,6 +350,14 @@ textarea {
   font-size: 14px;
 }
 
+.team-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .role-pill {
   display: inline-flex;
   align-items: center;
@@ -433,6 +444,10 @@ textarea {
   .team-card {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .team-card-actions {
+    justify-content: flex-start;
   }
 }
 </style>
