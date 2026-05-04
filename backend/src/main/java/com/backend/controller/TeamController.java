@@ -143,11 +143,12 @@ public class TeamController {
                         @Valid @RequestBody UpdateTeamMemberRoleRequest request,
                         HttpServletRequest httpRequest) {
 
-                // 从请求头中获取用户ID（由JwtInterceptor设置）
+                // 从请求头中获取操作者用户ID（由JwtInterceptor设置）
                 Long operatorId = (Long) httpRequest.getAttribute("userId");
 
                 // 调用Service修改成员角色
-                teamService.updateMemberRole(teamId, userId, operatorId, request.getRole());
+                // 参数顺序：teamId, 操作者ID, 被修改的成员ID, 新角色
+                teamService.updateMemberRole(teamId, operatorId, userId, request.getRole());
 
                 // 返回200 OK
                 return ResponseEntity
