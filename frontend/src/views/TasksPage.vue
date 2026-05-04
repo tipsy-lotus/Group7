@@ -4,9 +4,12 @@
       <div class="hero-copy">
         <p class="eyebrow">任务管理</p>
         <h1>{{ greetingText }}，{{ username }}</h1>
-        <p class="hero-subtitle">今天也一步一步把任务推进下去。</p>
+        <p class="hero-subtitle">这里汇总个人任务，以及分配给你的团队任务。</p>
       </div>
-      <button class="secondary-btn" @click="handleLogout">退出登录</button>
+      <div class="header-actions">
+        <RouterLink class="secondary-btn" to="/teams">我的团队</RouterLink>
+        <button class="secondary-btn" @click="handleLogout">退出登录</button>
+      </div>
     </header>
 
     <section class="stats-grid">
@@ -30,10 +33,26 @@
         <strong class="stat-value">{{ doneCount }}</strong>
         <span class="stat-note">已经顺利完成的任务</span>
       </article>
+      <article class="stat-card stat-card-personal">
+        <span class="stat-label">个人任务</span>
+        <strong class="stat-value">{{ personalTaskCount }}</strong>
+        <span class="stat-note">自己创建的个人事项</span>
+      </article>
+      <article class="stat-card stat-card-team">
+        <span class="stat-label">团队任务</span>
+        <strong class="stat-value">{{ teamTaskCount }}</strong>
+        <span class="stat-note">团队中分配给你的事项</span>
+      </article>
     </section>
 
     <section class="panel">
       <div class="filters">
+        <select v-model="filters.scope" @change="reloadFromFirstPage">
+          <option value="ALL">全部任务</option>
+          <option value="PERSONAL">仅个人任务</option>
+          <option value="TEAM">仅团队任务</option>
+        </select>
+
         <select v-model="filters.status" @change="reloadFromFirstPage">
           <option value="">全部状态</option>
           <option value="TODO">待办</option>
@@ -62,18 +81,24 @@
     <section class="panel">
       <div class="section-title">
         <h2>任务列表</h2>
-        <span>{{ total }} 条</span>
+        <span>{{ visibleTasks.length }} / {{ total }} 条</span>
       </div>
 
       <p v-if="loading" class="empty-state">加载中...</p>
-      <p v-else-if="tasks.length === 0" class="empty-state">暂无任务，先创建一个吧。</p>
+      <p v-else-if="visibleTasks.length === 0" class="empty-state">当前筛选下暂无任务。</p>
 
       <div v-else class="task-list">
         <article
-          v-for="task in tasks"
+          v-for="task in visibleTasks"
           :key="task.id"
           class="task-card"
-          :class="[`task-card-${task.status.toLowerCase()}`, { 'task-card-urgent': isDeadlineSoon(task.deadline) }]"
+          :class="[
+            `task-card-${task.status.toLowerCase()}`,
+            {
+              'task-card-urgent': isDeadlineSoon(task.deadline),
+              'task-card-team': isTeamTask(task),
+            },
+          ]"
         >
           <div class="task-card-top">
             <div class="task-title-block">
@@ -83,6 +108,9 @@
                   <h3>{{ task.title }}</h3>
                   <span class="status-pill" :class="`status-pill-${task.status.toLowerCase()}`">
                     {{ getStatusText(task.status) }}
+                  </span>
+                  <span class="source-pill" :class="isTeamTask(task) ? 'source-pill-team' : 'source-pill-personal'">
+                    {{ getTaskSourceText(task) }}
                   </span>
                 </div>
                 <p v-if="task.description">{{ task.description }}</p>
@@ -119,6 +147,8 @@
             >
               截止：{{ formatDisplayDate(task.deadline) }}
             </span>
+            <span v-if="isTeamTask(task)">团队 ID：{{ task.teamId }}</span>
+            <span v-if="isTeamTask(task)">执行者：{{ getAssigneeText(task) }}</span>
             <span>创建：{{ formatDisplayDate(task.createdAt) }}</span>
           </div>
 
@@ -127,14 +157,18 @@
               <span class="action-icon">◉</span>
               <span>查看详情</span>
             </button>
-            <button class="icon-action-btn" @click="openEditDialog(task)">
+            <button v-if="!isTeamTask(task)" class="icon-action-btn" @click="openEditDialog(task)">
               <span class="action-icon">✎</span>
               <span>编辑任务</span>
             </button>
-            <button class="icon-action-btn danger-action-btn" @click="deleteTask(task.id)">
+            <button v-if="!isTeamTask(task)" class="icon-action-btn danger-action-btn" @click="deleteTask(task.id)">
               <span class="action-icon">⌫</span>
               <span>删除</span>
             </button>
+            <RouterLink v-else class="icon-action-btn" :to="`/teams/${task.teamId}`">
+              <span class="action-icon">↗</span>
+              <span>进入团队</span>
+            </RouterLink>
           </div>
         </article>
       </div>
@@ -150,7 +184,7 @@
 
     <section class="panel">
       <div class="section-title create-header">
-        <h2>创建任务</h2>
+        <h2>创建个人任务</h2>
         <button class="secondary-btn" type="button" @click="toggleCreatePanel">
           {{ createPanelExpanded ? '收起创建区' : '展开创建区' }}
         </button>
@@ -326,8 +360,20 @@
             <strong>{{ getPriorityText(detailTask.priority) }}</strong>
           </div>
           <div class="detail-item">
+            <span class="detail-label">任务类型</span>
+            <strong>{{ getTaskSourceText(detailTask) }}</strong>
+          </div>
+          <div class="detail-item">
             <span class="detail-label">截止时间</span>
             <strong>{{ detailTask.deadline ? formatDisplayDate(detailTask.deadline) : '未设置' }}</strong>
+          </div>
+          <div v-if="isTeamTask(detailTask)" class="detail-item">
+            <span class="detail-label">团队 ID</span>
+            <strong>{{ detailTask.teamId }}</strong>
+          </div>
+          <div v-if="isTeamTask(detailTask)" class="detail-item">
+            <span class="detail-label">执行者</span>
+            <strong>{{ getAssigneeText(detailTask) }}</strong>
           </div>
           <div class="detail-item detail-item-full">
             <span class="detail-label">描述</span>
@@ -386,6 +432,7 @@ const createPanelExpanded = ref(false);
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 
 const filters = reactive({
+  scope: 'ALL' as 'ALL' | 'PERSONAL' | 'TEAM',
   status: '' as '' | Task['status'],
   priority: '' as '' | Task['priority'],
   sort: '',
@@ -422,6 +469,19 @@ const totalPages = computed(() => Math.max(1, serverTotalPages.value));
 const todoCount = computed(() => tasks.value.filter((task) => task.status === 'TODO').length);
 const doingCount = computed(() => tasks.value.filter((task) => task.status === 'DOING').length);
 const doneCount = computed(() => tasks.value.filter((task) => task.status === 'DONE').length);
+const personalTaskCount = computed(() => tasks.value.filter((task) => !isTeamTask(task)).length);
+const teamTaskCount = computed(() => tasks.value.filter((task) => isTeamTask(task)).length);
+const visibleTasks = computed(() => {
+  if (filters.scope === 'PERSONAL') {
+    return tasks.value.filter((task) => !isTeamTask(task));
+  }
+
+  if (filters.scope === 'TEAM') {
+    return tasks.value.filter((task) => isTeamTask(task));
+  }
+
+  return tasks.value;
+});
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createTitleError = computed(() => {
   if (!newTask.title) return '';
@@ -471,6 +531,16 @@ const getPriorityText = (priority: Task['priority']) =>
 
 const getStatusText = (status: Task['status']) =>
   ({ TODO: '待办', DOING: '进行中', DONE: '已完成' })[status];
+
+const isTeamTask = (task: Task) => Boolean(task.teamId);
+
+const getTaskSourceText = (task: Task) => (isTeamTask(task) ? '团队任务' : '个人任务');
+
+const getAssigneeText = (task: Task) => {
+  if (!task.assigneeId) return '未分配';
+  const currentUserId = Number(localStorage.getItem('userId') || 0);
+  return task.assigneeId === currentUserId ? '我' : `用户 ${task.assigneeId}`;
+};
 
 const isDeadlinePassed = (value?: string) => {
   if (!value) return false;
@@ -698,6 +768,7 @@ const nextPage = () => {
 };
 
 const resetFilters = () => {
+  filters.scope = 'ALL';
   filters.status = '';
   filters.priority = '';
   filters.sort = '';
@@ -758,11 +829,19 @@ onMounted(() => {
   font-size: 15px;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .stats-grid {
   width: min(100%, 960px);
   margin: 0 auto 20px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -790,6 +869,16 @@ onMounted(() => {
 .stat-card-done {
   background:
     linear-gradient(180deg, rgba(240, 253, 244, 0.96) 0%, rgba(187, 247, 208, 0.9) 100%);
+}
+
+.stat-card-personal {
+  background:
+    linear-gradient(180deg, rgba(250, 245, 255, 0.96) 0%, rgba(233, 213, 255, 0.88) 100%);
+}
+
+.stat-card-team {
+  background:
+    linear-gradient(180deg, rgba(236, 253, 245, 0.96) 0%, rgba(167, 243, 208, 0.86) 100%);
 }
 
 .stat-label {
@@ -994,6 +1083,10 @@ textarea {
   background: #22c55e;
 }
 
+.task-card-team::before {
+  background: #2563eb;
+}
+
 .task-card-urgent {
   border-color: #fdba74;
   box-shadow: 0 14px 30px rgba(249, 115, 22, 0.12);
@@ -1063,6 +1156,25 @@ textarea {
   padding: 5px 10px;
   font-size: 12px;
   font-weight: 700;
+}
+
+.source-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.source-pill-personal {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.source-pill-team {
+  background: #dbeafe;
+  color: #1d4ed8;
 }
 
 .status-pill-todo {
@@ -1143,6 +1255,7 @@ textarea {
   background: #eff6ff;
   color: #1d4ed8;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .danger-action-btn {
@@ -1274,6 +1387,10 @@ textarea {
   .page-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .header-actions {
+    justify-content: flex-start;
   }
 
   .stats-grid {
