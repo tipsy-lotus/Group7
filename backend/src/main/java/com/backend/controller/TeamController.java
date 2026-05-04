@@ -66,7 +66,7 @@ public class TeamController {
         /**
          * 查询我加入的所有团队
          * 
-         * GET /api/teams
+         * GET /api/teams/my
          * Authorization: Bearer {token}
          */
         @GetMapping
@@ -136,18 +136,18 @@ public class TeamController {
          * PUT /api/teams/{teamId}/members/{userId}/role
          * Authorization: Bearer {token}
          */
-        @PutMapping("/{teamId}/members/{memberId}/role")
+        @PutMapping("/{teamId}/members/{userId}/role")
         public ResponseEntity<Result<Void>> updateMemberRole(
                         @PathVariable Long teamId,
-                        @PathVariable Long memberId,
+                        @PathVariable Long userId,
                         @Valid @RequestBody UpdateTeamMemberRoleRequest request,
                         HttpServletRequest httpRequest) {
 
                 // 从请求头中获取用户ID（由JwtInterceptor设置）
-                Long userId = (Long) httpRequest.getAttribute("userId");
+                Long operatorId = (Long) httpRequest.getAttribute("userId");
 
                 // 调用Service修改成员角色
-                teamService.updateMemberRole(teamId, userId, memberId, request.getRole());
+                teamService.updateMemberRole(teamId, userId, operatorId, request.getRole());
 
                 // 返回200 OK
                 return ResponseEntity
