@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.backend.common.Result;
+import com.backend.dto.AddTeamMemberRequest;
 import com.backend.dto.CreateTeamRequest;
 import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamMemberResponse;
@@ -162,5 +163,43 @@ public class TeamController {
                 return ResponseEntity
                                 .status(HttpStatus.OK)
                                 .body(Result.success("success", members));
+        }
+
+        /**
+         * 添加团队成员
+         * 
+         * POST /api/teams/{teamId}/members
+         * Authorization: Bearer {token}
+         * 
+         * 请求体：
+         * {
+         * "userId": 2
+         * }
+         * 
+         * 权限要求：仅Owner可以添加成员
+         * 
+         * 成功响应 (200)：
+         * {
+         * "code": 0,
+         * "message": "添加成员成功",
+         * "data": null
+         * }
+         */
+        @PostMapping("/{teamId}/members")
+        public ResponseEntity<Result<Void>> addTeamMember(
+                        @PathVariable Long teamId,
+                        @Valid @RequestBody AddTeamMemberRequest request,
+                        HttpServletRequest httpRequest) {
+
+                // 从请求头中获取用户ID（由JwtInterceptor设置）
+                Long userId = (Long) httpRequest.getAttribute("userId");
+
+                // 调用Service添加团队成员
+                teamService.addTeamMember(teamId, userId, request.getUserId());
+
+                // 返回200 OK
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("添加成员成功", null));
         }
 }

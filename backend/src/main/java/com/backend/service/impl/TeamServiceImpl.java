@@ -21,6 +21,7 @@ import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
 import com.backend.repository.UserRepository;
 import com.backend.service.TeamService;
+import com.backend.util.PermissionChecker;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,7 @@ public class TeamServiceImpl implements TeamService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final UserRepository userRepository;
+    private final PermissionChecker permissionChecker;
 
     /**
      * 创建团队
@@ -156,5 +158,47 @@ public class TeamServiceImpl implements TeamService {
 
         log.info("查询团队成员列表成功: teamId={}, userId={}, memberCount={}", teamId, userId, memberResponses.size());
         return memberResponses;
+    }
+
+    /**
+     * 添加团队成员
+     */
+    @Override
+    @Transactional
+    public void addTeamMember(Long teamId, Long userId, Long memberUserId) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("当前用户ID不合法");
+        }
+        if (memberUserId == null || memberUserId <= 0) {
+            throw new BadRequestException("成员用户ID不合法");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 检查当前用户是否是Owner（权限检查）
+        permissionChecker.checkTeamOwner(teamId, userId);
+
+        // 4. 检查被添加用户是否存在
+        if (!userRepository.existsById(memberUserId)) {
+            throw new NotFoundException("用户不存在");
+        }
+
+        // 5. 检查用户是否已是团队成员（不重复添加）
+        if (teamMemberRepository.existsByTeamIdAndUserId(teamId, memberUserId)) {
+            throw new ConflictException("用户已是团队成员");
+        }
+
+        // 6. 创建新的TeamMember记录（默认角色为MEMBER）
+        TeamMember newMember = new TeamMember(teamId, memberUserId, Role.MEMBER);
+        teamMemberRepository.save(newMember);
+
+        log.info("添加团队成员成功: teamId={}, memberId={}, operatorId={}", teamId, memberUserId, userId);
     }
 }

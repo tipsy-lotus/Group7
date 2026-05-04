@@ -58,4 +58,25 @@ public interface TeamService {
      * @throws com.backend.exception.ForbiddenException  无权访问该团队
      */
     List<TeamMemberResponse> getTeamMembers(Long teamId, Long userId);
+
+    /**
+     * 添加团队成员
+     * 
+     * 步骤：
+     * 1. 参数校验
+     * 2. 检查团队是否存在
+     * 3. 检查当前用户是否是Owner（权限检查）
+     * 4. 检查被添加用户是否存在
+     * 5. 检查用户是否已是团队成员（不重复添加）
+     * 6. 创建新的TeamMember记录（默认角色为MEMBER）
+     * 
+     * @param teamId       团队ID
+     * @param userId       当前用户ID（需要Owner权限）
+     * @param memberUserId 要添加的成员用户ID
+     * @throws com.backend.exception.BadRequestException 参数不合法
+     * @throws com.backend.exception.NotFoundException   团队或用户不存在
+     * @throws com.backend.exception.ForbiddenException  无Owner权限
+     * @throws com.backend.exception.ConflictException   用户已是团队成员
+     */
+    void addTeamMember(Long teamId, Long userId, Long memberUserId);
 }
