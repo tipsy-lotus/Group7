@@ -7,10 +7,13 @@ import com.backend.entity.Task.TaskStatus;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
-// 任务功能：更新任务请求
 @Data
+@AllArgsConstructor
+@NoArgsConstructor
 public class TaskUpdateRequest {
 
     @Size(max = 100, message = "标题长度不能超过100个字符")

@@ -11,25 +11,22 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-// 任务功能：获取任务详情响应
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class TaskResponse {
 
     private Long id;
-
     private String title;
-
     private String description;
-
     private TaskStatus status;
-
     private TaskPriority priority;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime deadline;
 
+    private Long userId;
+    private Long teamId;
     private Long assigneeId;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -45,6 +42,8 @@ public class TaskResponse {
         this.status = task.getStatus();
         this.priority = task.getPriority();
         this.deadline = task.getDeadline();
+        this.userId = task.getUserId();
+        this.teamId = task.getTeamId();
         this.assigneeId = task.getAssigneeId();
         this.createdAt = task.getCreatedAt();
         this.updatedAt = task.getUpdatedAt();
