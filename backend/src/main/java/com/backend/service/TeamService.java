@@ -71,4 +71,16 @@ public interface TeamService {
      * @throws com.backend.exception.ForbiddenException  无Owner权限或尝试修改Owner角色
      */
     void updateMemberRole(Long teamId, Long userId, Long memberId, Role newRole);
+
+    /**
+     * 删除团队成员
+     * 
+     * @param teamId   团队ID
+     * @param userId   当前用户ID（需要Owner权限）
+     * @param memberId 要删除的成员用户ID
+     * @throws com.backend.exception.BadRequestException 参数不合法或尝试删除Owner
+     * @throws com.backend.exception.NotFoundException   团队不存在或用户不是团队成员
+     * @throws com.backend.exception.ForbiddenException  无Owner权限
+     */
+    void deleteMember(Long teamId, Long userId, Long memberId);
 }
