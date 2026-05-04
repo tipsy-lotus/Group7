@@ -27,7 +27,7 @@ export interface CreateTeamData {
 }
 
 export interface AddTeamMemberData {
-  userId: number;
+  username: string;
 }
 
 export interface UpdateTeamMemberRoleData {

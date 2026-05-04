@@ -45,15 +45,13 @@
       <form v-if="canManageMembers" class="member-form" @submit.prevent="addMember">
         <label class="field-group">
           <span class="field-label">
-            新成员用户 ID
+            新成员用户名
             <span class="required-mark">*</span>
           </span>
           <input
-            v-model.trim="memberForm.userId"
-            type="number"
-            min="1"
-            step="1"
-            placeholder="请输入要添加的用户 ID"
+            v-model.trim="memberForm.username"
+            type="text"
+            placeholder="请输入完整用户名"
             :disabled="addingMember"
             required
           />
@@ -94,6 +92,15 @@
               @click="updateMemberRole(member, 'MEMBER')"
             >
               设为成员
+            </button>
+            <button
+              v-if="canDeleteMember(member)"
+              class="danger-btn"
+              type="button"
+              :disabled="isDeletingMember(member.userId)"
+              @click="deleteMember(member)"
+            >
+              删除
             </button>
           </div>
         </article>
@@ -355,13 +362,14 @@ const addingMember = ref(false);
 const creatingTask = ref(false);
 const updatingTask = ref(false);
 const updatingMemberId = ref<number | null>(null);
+const deletingMemberId = ref<number | null>(null);
 const editingTaskId = ref<number | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 const currentUserId = Number(localStorage.getItem('userId') || 0);
 
 const memberForm = reactive({
-  userId: '',
+  username: '',
 });
 
 const createForm = reactive<CreateTaskData>({
@@ -476,8 +484,11 @@ const getAssigneeName = (assigneeId?: number | null) => {
 
 const canUpdateStatus = (task: Task) => canManageTeamTasks.value || task.assigneeId === currentUserId;
 const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
+const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
 const canPromoteMember = (member: TeamMember) => canManageMembers.value && member.role === 'MEMBER';
 const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.role === 'ADMIN';
+const canDeleteMember = (member: TeamMember) =>
+  canManageMembers.value && member.role !== 'OWNER' && member.userId !== currentUserId;
 
 const loadTeamProfile = async () => {
   try {
@@ -522,24 +533,42 @@ const loadTasks = async () => {
 const addMember = async () => {
   if (addingMember.value) return;
 
-  const userId = Number(memberForm.userId);
-
-  if (!Number.isInteger(userId) || userId <= 0) {
-    showNotice('请输入有效的用户 ID');
+  if (!memberForm.username) {
+    showNotice('请输入完整用户名');
     return;
   }
 
   addingMember.value = true;
 
   try {
-    await teamApi.addTeamMember(teamId, { userId });
-    memberForm.userId = '';
+    await teamApi.addTeamMember(teamId, { username: memberForm.username });
+    memberForm.username = '';
     await loadMembers();
     showNotice('成员添加成功');
   } catch (error) {
     console.error('添加团队成员失败', error);
   } finally {
     addingMember.value = false;
+  }
+};
+
+const deleteMember = async (member: TeamMember) => {
+  if (deletingMemberId.value !== null) return;
+
+  if (!window.confirm(`确定要从团队中删除成员 ${member.username} 吗？`)) {
+    return;
+  }
+
+  deletingMemberId.value = member.userId;
+
+  try {
+    await teamApi.deleteTeamMember(teamId, member.userId);
+    await Promise.all([loadMembers(), loadTasks()]);
+    showNotice('成员已删除');
+  } catch (error) {
+    console.error('删除团队成员失败', error);
+  } finally {
+    deletingMemberId.value = null;
   }
 };
 
