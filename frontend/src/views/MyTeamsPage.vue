@@ -15,6 +15,49 @@
 
     <section class="panel">
       <div class="section-title">
+        <h2>创建团队</h2>
+        <span class="section-note">创建者会自动成为团队拥有者</span>
+      </div>
+
+      <form class="team-form" @submit.prevent="createTeam">
+        <label class="field-group">
+          <span class="field-label">
+            团队名称
+            <span class="required-mark">*</span>
+          </span>
+          <input
+            v-model.trim="createForm.name"
+            type="text"
+            maxlength="50"
+            placeholder="例如：Group7 Lab2"
+            :disabled="creatingTeam"
+            required
+          />
+        </label>
+        <p class="form-tip" :class="{ 'form-error': Boolean(nameError) }">
+          {{ nameError || '团队名称长度为 2-50 个字符。' }}
+        </p>
+
+        <label class="field-group">
+          <span class="field-label">团队描述</span>
+          <textarea
+            v-model.trim="createForm.description"
+            maxlength="200"
+            placeholder="记录团队用途或项目说明（可选）"
+            :disabled="creatingTeam"
+          />
+        </label>
+
+        <div class="form-actions">
+          <button class="primary-btn" type="submit" :disabled="creatingTeam">
+            {{ creatingTeam ? '创建中...' : '创建团队' }}
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="section-title">
         <h2>团队列表</h2>
         <button class="secondary-btn" type="button" :disabled="loading" @click="loadTeams">
           {{ loading ? '刷新中...' : '刷新' }}
@@ -44,21 +87,35 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { teamApi } from '@/api';
+import type { CreateTeamData } from '@/types/team';
 import type { MyTeam, TeamRole } from '@/types/team';
 
 const router = useRouter();
 const teams = ref<MyTeam[]>([]);
 const loading = ref(false);
+const creatingTeam = ref(false);
 const noticeMessage = ref('');
+
+const createForm = reactive<CreateTeamData>({
+  name: '',
+  description: '',
+});
 
 const roleText: Record<TeamRole, string> = {
   OWNER: '拥有者',
   ADMIN: '管理员',
   MEMBER: '成员',
 };
+
+const nameError = computed(() => {
+  if (!createForm.name) return '';
+  if (createForm.name.length < 2) return '团队名称至少需要 2 个字符。';
+  if (createForm.name.length > 50) return '团队名称不能超过 50 个字符。';
+  return '';
+});
 
 const showNotice = (message: string) => {
   noticeMessage.value = message;
@@ -80,6 +137,36 @@ const loadTeams = async () => {
     showNotice('团队加载失败，请稍后重试');
   } finally {
     loading.value = false;
+  }
+};
+
+const resetCreateForm = () => {
+  createForm.name = '';
+  createForm.description = '';
+};
+
+const createTeam = async () => {
+  if (creatingTeam.value) return;
+
+  if (!createForm.name || nameError.value) {
+    showNotice(nameError.value || '请填写团队名称');
+    return;
+  }
+
+  creatingTeam.value = true;
+
+  try {
+    await teamApi.createTeam({
+      name: createForm.name,
+      description: createForm.description || undefined,
+    });
+    resetCreateForm();
+    await loadTeams();
+    showNotice('团队创建成功');
+  } catch (error) {
+    console.error('创建团队失败', error);
+  } finally {
+    creatingTeam.value = false;
   }
 };
 
@@ -150,6 +237,13 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 
+.section-note,
+.field-label,
+.form-tip {
+  color: #64748b;
+  font-size: 13px;
+}
+
 h1,
 h2,
 h3,
@@ -164,6 +258,71 @@ p {
   border-radius: 24px;
   padding: 24px;
   box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+}
+
+.team-form {
+  display: grid;
+  gap: 12px;
+}
+
+.field-group {
+  display: grid;
+  gap: 8px;
+}
+
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.required-mark,
+.form-error {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+input,
+textarea,
+button {
+  font: inherit;
+}
+
+input,
+textarea {
+  width: 100%;
+  border: 1px solid #dbe4f0;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    opacity 0.2s ease;
+}
+
+input:focus,
+textarea:focus {
+  outline: none;
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.14);
+}
+
+input:disabled,
+textarea:disabled {
+  opacity: 0.72;
+  background: #f8fafc;
+}
+
+textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .team-list {
@@ -224,6 +383,17 @@ p {
   text-decoration: none;
 }
 
+.primary-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 10px 16px;
+  background: #2563eb;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+}
+
+.primary-btn:disabled,
 .secondary-btn:disabled {
   opacity: 0.65;
   cursor: not-allowed;
