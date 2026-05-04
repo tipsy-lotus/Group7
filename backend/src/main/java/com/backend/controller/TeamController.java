@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,6 +18,7 @@ import com.backend.dto.CreateTeamRequest;
 import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamMemberResponse;
 import com.backend.dto.TeamResponse;
+import com.backend.dto.UpdateTeamMemberRoleRequest;
 import com.backend.service.TeamService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,26 +42,6 @@ public class TeamController {
          * 
          * POST /api/teams
          * Authorization: Bearer {token}
-         * 
-         * 请求体：
-         * {
-         * "name": "团队名称",
-         * "description": "团队描述（可选）"
-         * }
-         * 
-         * 成功响应 (200)：
-         * {
-         * "code": 0,
-         * "message": "创建团队成功",
-         * "data": {
-         * "id": 1,
-         * "name": "团队名称",
-         * "description": "团队描述",
-         * "ownerId": 123,
-         * "createdAt": "2026-05-04 10:00:00",
-         * "updatedAt": "2026-05-04 10:00:00"
-         * }
-         * }
          */
         @PostMapping
         public ResponseEntity<Result<TeamResponse>> createTeam(
@@ -86,24 +68,6 @@ public class TeamController {
          * 
          * GET /api/teams
          * Authorization: Bearer {token}
-         * 
-         * 成功响应 (200)：
-         * {
-         * "code": 0,
-         * "message": "查询成功",
-         * "data": [
-         * {
-         * "teamId": 1,
-         * "teamName": "团队A",
-         * "role": "OWNER"
-         * },
-         * {
-         * "teamId": 2,
-         * "teamName": "团队B",
-         * "role": "MEMBER"
-         * }
-         * ]
-         * }
          */
         @GetMapping
         public ResponseEntity<Result<List<MyTeamResponse>>> getMyTeams(HttpServletRequest httpRequest) {
@@ -124,29 +88,6 @@ public class TeamController {
          * 
          * GET /api/teams/{teamId}/members
          * Authorization: Bearer {token}
-         * 
-         * 成功响应 (200)：
-         * {
-         * "code": 0,
-         * "message": "success",
-         * "data": [
-         * {
-         * "userId": 1,
-         * "username": "owner1",
-         * "role": "OWNER"
-         * },
-         * {
-         * "userId": 2,
-         * "username": "admin1",
-         * "role": "ADMIN"
-         * },
-         * {
-         * "userId": 3,
-         * "username": "member1",
-         * "role": "MEMBER"
-         * }
-         * ]
-         * }
          */
         @GetMapping("/{teamId}/members")
         public ResponseEntity<Result<List<TeamMemberResponse>>> getTeamMembers(
@@ -170,20 +111,6 @@ public class TeamController {
          * 
          * POST /api/teams/{teamId}/members
          * Authorization: Bearer {token}
-         * 
-         * 请求体：
-         * {
-         * "userId": 2
-         * }
-         * 
-         * 权限要求：仅Owner可以添加成员
-         * 
-         * 成功响应 (200)：
-         * {
-         * "code": 0,
-         * "message": "添加成员成功",
-         * "data": null
-         * }
          */
         @PostMapping("/{teamId}/members")
         public ResponseEntity<Result<Void>> addTeamMember(
@@ -201,5 +128,30 @@ public class TeamController {
                 return ResponseEntity
                                 .status(HttpStatus.OK)
                                 .body(Result.success("添加成员成功", null));
+        }
+
+        /**
+         * 修改团队成员角色
+         * 
+         * PUT /api/teams/{teamId}/members/{userId}/role
+         * Authorization: Bearer {token}
+         */
+        @PutMapping("/{teamId}/members/{memberId}/role")
+        public ResponseEntity<Result<Void>> updateMemberRole(
+                        @PathVariable Long teamId,
+                        @PathVariable Long memberId,
+                        @Valid @RequestBody UpdateTeamMemberRoleRequest request,
+                        HttpServletRequest httpRequest) {
+
+                // 从请求头中获取用户ID（由JwtInterceptor设置）
+                Long userId = (Long) httpRequest.getAttribute("userId");
+
+                // 调用Service修改成员角色
+                teamService.updateMemberRole(teamId, userId, memberId, request.getRole());
+
+                // 返回200 OK
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("角色修改成功", null));
         }
 }

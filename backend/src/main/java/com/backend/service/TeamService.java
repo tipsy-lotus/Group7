@@ -5,6 +5,7 @@ import java.util.List;
 import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamMemberResponse;
 import com.backend.dto.TeamResponse;
+import com.backend.entity.TeamMember.Role;
 
 /**
  * 团队管理业务接口
@@ -13,13 +14,6 @@ public interface TeamService {
 
     /**
      * 创建团队
-     * 
-     * 步骤：
-     * 1. 参数校验
-     * 2. 检查团队名称是否重复
-     * 3. 检查用户是否存在
-     * 4. 保存团队
-     * 5. 将创建者添加为Owner
      * 
      * @param userId      创建者用户ID（自动成为Owner）
      * @param teamName    团队名称
@@ -43,13 +37,6 @@ public interface TeamService {
     /**
      * 查看团队成员列表
      * 
-     * 步骤：
-     * 1. 参数校验
-     * 2. 检查团队是否存在
-     * 3. 检查用户是否是团队成员（权限检查）
-     * 4. 查询团队所有成员
-     * 5. 获取每个成员的用户信息
-     * 
      * @param teamId 团队ID
      * @param userId 当前用户ID（用于权限检查）
      * @return 团队成员列表（包含userId、username、role）
@@ -62,14 +49,6 @@ public interface TeamService {
     /**
      * 添加团队成员
      * 
-     * 步骤：
-     * 1. 参数校验
-     * 2. 检查团队是否存在
-     * 3. 检查当前用户是否是Owner（权限检查）
-     * 4. 检查被添加用户是否存在
-     * 5. 检查用户是否已是团队成员（不重复添加）
-     * 6. 创建新的TeamMember记录（默认角色为MEMBER）
-     * 
      * @param teamId       团队ID
      * @param userId       当前用户ID（需要Owner权限）
      * @param memberUserId 要添加的成员用户ID
@@ -79,4 +58,17 @@ public interface TeamService {
      * @throws com.backend.exception.ConflictException   用户已是团队成员
      */
     void addTeamMember(Long teamId, Long userId, Long memberUserId);
+
+    /**
+     * 修改团队成员角色
+     * 
+     * @param teamId   团队ID
+     * @param userId   当前用户ID（需要Owner权限）
+     * @param memberId 要修改角色的成员用户ID
+     * @param newRole  新角色（只允许ADMIN或MEMBER）
+     * @throws com.backend.exception.BadRequestException 参数不合法或非法的角色变更
+     * @throws com.backend.exception.NotFoundException   团队不存在或用户不是团队成员
+     * @throws com.backend.exception.ForbiddenException  无Owner权限或尝试修改Owner角色
+     */
+    void updateMemberRole(Long teamId, Long userId, Long memberId, Role newRole);
 }

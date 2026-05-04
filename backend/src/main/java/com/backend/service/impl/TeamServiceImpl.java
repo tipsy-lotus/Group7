@@ -201,4 +201,53 @@ public class TeamServiceImpl implements TeamService {
 
         log.info("添加团队成员成功: teamId={}, memberId={}, operatorId={}", teamId, memberUserId, userId);
     }
+
+    /**
+     * 修改团队成员角色
+     */
+    @Override
+    @Transactional
+    public void updateMemberRole(Long teamId, Long userId, Long memberId, Role newRole) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("当前用户ID不合法");
+        }
+        if (memberId == null || memberId <= 0) {
+            throw new BadRequestException("成员用户ID不合法");
+        }
+        if (newRole == null) {
+            throw new BadRequestException("新角色不能为空");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 检查当前用户是否是Owner（权限检查）
+        permissionChecker.checkTeamOwner(teamId, userId);
+
+        // 4. 检查目标用户是否是团队成员
+        TeamMember targetMember = teamMemberRepository.findByTeamIdAndUserId(teamId, memberId)
+                .orElseThrow(() -> new NotFoundException("用户不是团队成员"));
+
+        // 5. 检查不能修改Owner的角色
+        if (targetMember.getRole() == Role.OWNER) {
+            throw new BadRequestException("非法的角色变更");
+        }
+
+        // 6. 检查新角色只能是ADMIN或MEMBER
+        if (newRole == Role.OWNER) {
+            throw new BadRequestException("非法的角色变更");
+        }
+
+        // 7. 更新成员角色
+        targetMember.setRole(newRole);
+        teamMemberRepository.save(targetMember);
+
+        log.info("修改团队成员角色成功: teamId={}, memberId={}, newRole={}, operatorId={}", teamId, memberId, newRole, userId);
+    }
 }
