@@ -34,10 +34,35 @@
     <section class="panel">
       <div class="section-title">
         <h2>成员列表</h2>
-        <button class="secondary-btn" type="button" :disabled="loadingMembers" @click="loadMembers">
-          {{ loadingMembers ? '刷新中...' : '刷新成员' }}
-        </button>
+        <div class="section-actions">
+          <span v-if="canManageMembers" class="section-note">拥有者可以添加成员并调整角色</span>
+          <button class="secondary-btn" type="button" :disabled="loadingMembers" @click="loadMembers">
+            {{ loadingMembers ? '刷新中...' : '刷新成员' }}
+          </button>
+        </div>
       </div>
+
+      <form v-if="canManageMembers" class="member-form" @submit.prevent="addMember">
+        <label class="field-group">
+          <span class="field-label">
+            新成员用户 ID
+            <span class="required-mark">*</span>
+          </span>
+          <input
+            v-model.trim="memberForm.userId"
+            type="number"
+            min="1"
+            step="1"
+            placeholder="请输入要添加的用户 ID"
+            :disabled="addingMember"
+            required
+          />
+        </label>
+
+        <button class="primary-btn" type="submit" :disabled="addingMember">
+          {{ addingMember ? '添加中...' : '添加成员' }}
+        </button>
+      </form>
 
       <p v-if="loadingMembers" class="empty-state">正在加载成员...</p>
       <p v-else-if="members.length === 0" class="empty-state">暂无成员数据。</p>
@@ -48,9 +73,29 @@
             <h3>{{ member.username }}</h3>
             <p>用户 ID：{{ member.userId }}</p>
           </div>
-          <span class="role-pill" :class="`role-pill-${member.role.toLowerCase()}`">
-            {{ roleText[member.role] }}
-          </span>
+          <div class="member-actions">
+            <span class="role-pill" :class="`role-pill-${member.role.toLowerCase()}`">
+              {{ roleText[member.role] }}
+            </span>
+            <button
+              v-if="canPromoteMember(member)"
+              class="secondary-btn"
+              type="button"
+              :disabled="isUpdatingMember(member.userId)"
+              @click="updateMemberRole(member, 'ADMIN')"
+            >
+              设为管理员
+            </button>
+            <button
+              v-if="canDemoteAdmin(member)"
+              class="secondary-btn"
+              type="button"
+              :disabled="isUpdatingMember(member.userId)"
+              @click="updateMemberRole(member, 'MEMBER')"
+            >
+              设为成员
+            </button>
+          </div>
         </article>
       </div>
     </section>
@@ -306,12 +351,18 @@ const tasks = ref<Task[]>([]);
 const totalTasks = ref(0);
 const loadingMembers = ref(false);
 const loadingTasks = ref(false);
+const addingMember = ref(false);
 const creatingTask = ref(false);
 const updatingTask = ref(false);
+const updatingMemberId = ref<number | null>(null);
 const editingTaskId = ref<number | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 const currentUserId = Number(localStorage.getItem('userId') || 0);
+
+const memberForm = reactive({
+  userId: '',
+});
 
 const createForm = reactive<CreateTaskData>({
   title: '',
@@ -361,6 +412,7 @@ const canManageTeamTasks = computed(() => {
   const role = currentTeam.value?.role;
   return role === 'OWNER' || role === 'ADMIN';
 });
+const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER');
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createFormError = computed(() => {
   if (!createForm.title) return '';
@@ -423,6 +475,9 @@ const getAssigneeName = (assigneeId?: number | null) => {
 };
 
 const canUpdateStatus = (task: Task) => canManageTeamTasks.value || task.assigneeId === currentUserId;
+const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
+const canPromoteMember = (member: TeamMember) => canManageMembers.value && member.role === 'MEMBER';
+const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.role === 'ADMIN';
 
 const loadTeamProfile = async () => {
   try {
@@ -461,6 +516,46 @@ const loadTasks = async () => {
     showNotice('任务加载失败');
   } finally {
     loadingTasks.value = false;
+  }
+};
+
+const addMember = async () => {
+  if (addingMember.value) return;
+
+  const userId = Number(memberForm.userId);
+
+  if (!Number.isInteger(userId) || userId <= 0) {
+    showNotice('请输入有效的用户 ID');
+    return;
+  }
+
+  addingMember.value = true;
+
+  try {
+    await teamApi.addTeamMember(teamId, { userId });
+    memberForm.userId = '';
+    await loadMembers();
+    showNotice('成员添加成功');
+  } catch (error) {
+    console.error('添加团队成员失败', error);
+  } finally {
+    addingMember.value = false;
+  }
+};
+
+const updateMemberRole = async (member: TeamMember, role: Extract<TeamRole, 'ADMIN' | 'MEMBER'>) => {
+  if (updatingMemberId.value !== null) return;
+
+  updatingMemberId.value = member.userId;
+
+  try {
+    await teamApi.updateTeamMemberRole(teamId, member.userId, { role });
+    await loadMembers();
+    showNotice('成员角色已更新');
+  } catch (error) {
+    console.error('更新成员角色失败', error);
+  } finally {
+    updatingMemberId.value = null;
   }
 };
 
@@ -645,9 +740,11 @@ onMounted(async () => {
 
 .header-actions,
 .section-title,
+.section-actions,
 .task-card-top,
 .meta-row,
 .task-actions,
+.member-actions,
 .modal-actions {
   display: flex;
   align-items: center;
@@ -658,6 +755,11 @@ onMounted(async () => {
 .section-title,
 .task-card-top {
   justify-content: space-between;
+}
+
+.section-actions,
+.member-actions {
+  justify-content: flex-end;
 }
 
 .section-title {
@@ -710,6 +812,14 @@ p {
 .task-form {
   display: grid;
   gap: 12px;
+}
+
+.member-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
 }
 
 .form-grid {
@@ -818,6 +928,10 @@ textarea {
 .status-select {
   width: auto;
   min-width: 120px;
+}
+
+.member-actions {
+  gap: 10px;
 }
 
 .role-pill,
@@ -987,10 +1101,16 @@ textarea {
     grid-template-columns: 1fr;
   }
 
+  .member-form {
+    grid-template-columns: 1fr;
+  }
+
   .form-grid {
     grid-template-columns: 1fr;
   }
 
+  .section-actions,
+  .member-actions,
   .task-actions,
   .modal-actions {
     justify-content: flex-start;
