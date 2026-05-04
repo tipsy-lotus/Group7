@@ -19,6 +19,9 @@ import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamMemberResponse;
 import com.backend.dto.TeamResponse;
 import com.backend.dto.UpdateTeamMemberRoleRequest;
+import com.backend.entity.User;
+import com.backend.exception.NotFoundException;
+import com.backend.repository.UserRepository;
 import com.backend.service.TeamService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -36,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 public class TeamController {
 
         private final TeamService teamService;
+        private final UserRepository userRepository;
 
         /**
          * 创建团队
@@ -111,6 +115,9 @@ public class TeamController {
          * 
          * POST /api/teams/{teamId}/members
          * Authorization: Bearer {token}
+         * 
+         * 通过用户名精确检索添加成员（需要输入完整的用户名）
+         * 示例请求体: { "username": "john_doe" }
          */
         @PostMapping("/{teamId}/members")
         public ResponseEntity<Result<Void>> addTeamMember(
@@ -121,8 +128,12 @@ public class TeamController {
                 // 从请求头中获取用户ID（由JwtInterceptor设置）
                 Long userId = (Long) httpRequest.getAttribute("userId");
 
+                // 通过用户名精确检索查询用户ID
+                User member = userRepository.findByUsername(request.getUsername())
+                                .orElseThrow(() -> new NotFoundException("用户不存在"));
+
                 // 调用Service添加团队成员
-                teamService.addTeamMember(teamId, userId, request.getUserId());
+                teamService.addTeamMember(teamId, userId, member.getId());
 
                 // 返回200 OK
                 return ResponseEntity
