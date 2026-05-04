@@ -1,0 +1,253 @@
+package com.backend.service.impl;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.backend.dto.MyTeamResponse;
+import com.backend.dto.TeamMemberResponse;
+import com.backend.dto.TeamResponse;
+import com.backend.entity.Team;
+import com.backend.entity.TeamMember;
+import com.backend.entity.TeamMember.Role;
+import com.backend.entity.User;
+import com.backend.exception.BadRequestException;
+import com.backend.exception.ConflictException;
+import com.backend.exception.ForbiddenException;
+import com.backend.exception.NotFoundException;
+import com.backend.repository.TeamMemberRepository;
+import com.backend.repository.TeamRepository;
+import com.backend.repository.UserRepository;
+import com.backend.service.TeamService;
+import com.backend.util.PermissionChecker;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 团队管理业务实现类
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TeamServiceImpl implements TeamService {
+
+    private final TeamRepository teamRepository;
+    private final TeamMemberRepository teamMemberRepository;
+    private final UserRepository userRepository;
+    private final PermissionChecker permissionChecker;
+
+    /**
+     * 创建团队
+     * 
+     * 步骤：
+     * 1. 参数校验
+     * 2. 检查团队名称是否重复
+     * 3. 检查用户是否存在
+     * 4. 保存团队
+     * 5. 将创建者添加为Owner
+     */
+    @Override
+    @Transactional
+    public TeamResponse createTeam(Long userId, String teamName, String description) {
+        // 1. 参数校验
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("用户ID不合法");
+        }
+        if (teamName == null || teamName.isBlank()) {
+            throw new BadRequestException("团队名称不能为空");
+        }
+        if (teamName.length() < 2 || teamName.length() > 50) {
+            throw new BadRequestException("团队名称长度必须在2-50个字符之间");
+        }
+
+        // 2. 检查团队名称是否重复
+        if (teamRepository.existsByName(teamName)) {
+            throw new ConflictException("团队名称已存在");
+        }
+
+        // 3. 检查用户是否存在
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("用户不存在"));
+
+        // 4. 保存团队
+        Team team = new Team(teamName, description, userId);
+        Team savedTeam = teamRepository.save(team);
+        log.info("创建团队成功: teamId={}, teamName={}, ownerId={}", savedTeam.getId(), teamName, userId);
+
+        // 5. 将创建者添加为Owner
+        TeamMember ownerMember = new TeamMember(savedTeam.getId(), userId, Role.OWNER);
+        teamMemberRepository.save(ownerMember);
+
+        // 6. 返回团队信息
+        return new TeamResponse(
+                savedTeam.getId(),
+                savedTeam.getName(),
+                savedTeam.getDescription(),
+                savedTeam.getOwnerId(),
+                savedTeam.getCreatedAt(),
+                savedTeam.getUpdatedAt());
+    }
+
+    /**
+     * 查询我加入的所有团队
+     */
+    @Override
+    public List<MyTeamResponse> getMyTeams(Long userId) {
+        // 1. 参数校验
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("用户ID不合法");
+        }
+
+        // 2. 检查用户是否存在
+        if (!userRepository.existsById(userId)) {
+            throw new NotFoundException("用户不存在");
+        }
+
+        // 3. 查询用户加入的所有团队
+        List<TeamMember> teamMembers = teamMemberRepository.findByUserId(userId);
+
+        // 4. 转换为MyTeamResponse
+        List<MyTeamResponse> myTeams = teamMembers.stream()
+                .map(member -> {
+                    Team team = teamRepository.findById(member.getTeamId())
+                            .orElseThrow(() -> new NotFoundException("团队不存在"));
+                    return new MyTeamResponse(team.getId(), team.getName(), member.getRole());
+                })
+                .collect(Collectors.toList());
+
+        log.info("查询用户的团队列表成功: userId={}, teamCount={}", userId, myTeams.size());
+        return myTeams;
+    }
+
+    /**
+     * 查看团队成员列表
+     */
+    @Override
+    public List<TeamMemberResponse> getTeamMembers(Long teamId, Long userId) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("用户ID不合法");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 检查用户是否是团队成员（权限检查）
+        TeamMember userMember = teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
+                .orElseThrow(() -> new ForbiddenException("您不是该团队的成员"));
+
+        // 4. 查询团队的所有成员
+        List<TeamMember> teamMembers = teamMemberRepository.findByTeamId(teamId);
+
+        // 5. 转换为TeamMemberResponse（获取用户信息）
+        List<TeamMemberResponse> memberResponses = teamMembers.stream()
+                .map(member -> {
+                    User user = userRepository.findById(member.getUserId())
+                            .orElseThrow(() -> new NotFoundException("成员用户不存在"));
+                    return new TeamMemberResponse(member.getUserId(), user.getUsername(), member.getRole());
+                })
+                .collect(Collectors.toList());
+
+        log.info("查询团队成员列表成功: teamId={}, userId={}, memberCount={}", teamId, userId, memberResponses.size());
+        return memberResponses;
+    }
+
+    /**
+     * 添加团队成员
+     */
+    @Override
+    @Transactional
+    public void addTeamMember(Long teamId, Long userId, Long memberUserId) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("当前用户ID不合法");
+        }
+        if (memberUserId == null || memberUserId <= 0) {
+            throw new BadRequestException("成员用户ID不合法");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 检查当前用户是否是Owner（权限检查）
+        permissionChecker.checkTeamOwner(teamId, userId);
+
+        // 4. 检查被添加用户是否存在
+        if (!userRepository.existsById(memberUserId)) {
+            throw new NotFoundException("用户不存在");
+        }
+
+        // 5. 检查用户是否已是团队成员（不重复添加）
+        if (teamMemberRepository.existsByTeamIdAndUserId(teamId, memberUserId)) {
+            throw new ConflictException("用户已是团队成员");
+        }
+
+        // 6. 创建新的TeamMember记录（默认角色为MEMBER）
+        TeamMember newMember = new TeamMember(teamId, memberUserId, Role.MEMBER);
+        teamMemberRepository.save(newMember);
+
+        log.info("添加团队成员成功: teamId={}, memberId={}, operatorId={}", teamId, memberUserId, userId);
+    }
+
+    /**
+     * 修改团队成员角色
+     */
+    @Override
+    @Transactional
+    public void updateMemberRole(Long teamId, Long userId, Long memberId, Role newRole) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("当前用户ID不合法");
+        }
+        if (memberId == null || memberId <= 0) {
+            throw new BadRequestException("成员用户ID不合法");
+        }
+        if (newRole == null) {
+            throw new BadRequestException("新角色不能为空");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 检查当前用户是否是Owner（权限检查）
+        permissionChecker.checkTeamOwner(teamId, userId);
+
+        // 4. 检查目标用户是否是团队成员
+        TeamMember targetMember = teamMemberRepository.findByTeamIdAndUserId(teamId, memberId)
+                .orElseThrow(() -> new NotFoundException("用户不是团队成员"));
+
+        // 5. 检查不能修改Owner的角色
+        if (targetMember.getRole() == Role.OWNER) {
+            throw new BadRequestException("非法的角色变更");
+        }
+
+        // 6. 检查新角色只能是ADMIN或MEMBER
+        if (newRole == Role.OWNER) {
+            throw new BadRequestException("非法的角色变更");
+        }
+
+        // 7. 更新成员角色
+        targetMember.setRole(newRole);
+        teamMemberRepository.save(targetMember);
+
+        log.info("修改团队成员角色成功: teamId={}, memberId={}, newRole={}, operatorId={}", teamId, memberId, newRole, userId);
+    }
+}
