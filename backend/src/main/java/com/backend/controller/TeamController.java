@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -165,5 +166,31 @@ public class TeamController {
                 return ResponseEntity
                                 .status(HttpStatus.OK)
                                 .body(Result.success("角色修改成功", null));
+        }
+
+        /**
+         * 删除团队成员
+         * 
+         * DELETE /api/teams/{teamId}/members/{userId}
+         * Authorization: Bearer {token}
+         * 权限要求：仅 Owner
+         */
+        @DeleteMapping("/{teamId}/members/{userId}")
+        public ResponseEntity<Result<Void>> deleteMember(
+                        @PathVariable Long teamId,
+                        @PathVariable Long userId,
+                        HttpServletRequest httpRequest) {
+
+                // 从请求头中获取操作者用户ID（由JwtInterceptor设置）
+                Long operatorId = (Long) httpRequest.getAttribute("userId");
+
+                // 调用Service删除成员
+                // 参数顺序：teamId, 操作者ID, 被删除的成员ID
+                teamService.deleteMember(teamId, operatorId, userId);
+
+                // 返回200 OK
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("成员删除成功", null));
         }
 }

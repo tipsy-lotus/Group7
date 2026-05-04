@@ -599,3 +599,59 @@
     "data": null
   }
   ```
+
+#### 3.6 删除团队成员
+- **请求路径**：`/teams/{teamId}/members/{userId}`
+- **请求方式**：`DELETE`
+- **认证**：需要
+- **权限要求**：仅 `Owner`
+- **路径参数**：
+  - `teamId`：团队 ID
+  - `userId`：要删除的成员用户 ID
+- **请求参数**：无
+- **响应数据**：
+  - 删除成功时返回 `null`
+- **成功响应**：
+  ```json
+  {
+    "code": 0,
+    "message": "成员删除成功",
+    "data": null
+  }
+  ```
+- **失败响应示例**：
+  ```json
+  {
+    "code": 400,
+    "message": "不能删除团队Owner",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 400,
+    "message": "不能删除自己",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 403,
+    "message": "无权执行该操作",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "团队不存在",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "用户不是团队成员",
+    "data": null
+  }
+  ```
