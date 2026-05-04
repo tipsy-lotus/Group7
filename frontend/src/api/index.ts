@@ -60,4 +60,7 @@ export const teamApi = {
   async updateTeamMemberRole(teamId: number, userId: number, data: UpdateTeamMemberRoleData) {
     return request.put<null>(`/teams/${teamId}/members/${userId}/role`, data);
   },
+  async deleteTeamMember(teamId: number, userId: number) {
+    return request.delete<null>(`/teams/${teamId}/members/${userId}`);
+  },
 };
