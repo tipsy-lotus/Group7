@@ -20,6 +20,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/TasksPage.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    path: '/teams',
+    name: 'MyTeams',
+    component: () => import('@/views/MyTeamsPage.vue'),
+    meta: { requiresAuth: true },
+  },
 ];
 
 const router = createRouter({
