@@ -9,8 +9,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
 import com.backend.dto.TaskCreateRequest;
 import com.backend.dto.TaskPageResponse;
@@ -27,12 +29,13 @@ import com.backend.exception.NotFoundException;
 import com.backend.repository.TaskRepository;
 import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
-import com.backend.repository.UserRepository;
 import com.backend.service.TaskService;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 
 @Service
+@Validated
 @RequiredArgsConstructor
 public class TaskServiceImpl implements TaskService {
 
@@ -57,8 +60,14 @@ public class TaskServiceImpl implements TaskService {
      * @return 分页任务响应对象，包含当前页任务列表、总页数、总条数等
      */
     @Override
-    public TaskPageResponse listTasks(Long userId, int page, int size, String status, String priority, String sort,
-                                      Long teamId) {
+    public TaskPageResponse listTasks(
+            @NotNull Long userId,
+            int page,
+            int size,
+            @Nullable String status,
+            @Nullable String priority,
+            @Nullable String sort,
+            @Nullable Long teamId) {
         Pageable pageable = buildPageable(page, size, sort);
         // 如果teamId为null，则查询个人任务和分配给用户的团队任务；否则查询指定团队的任务
         Specification<Task> spec = (teamId == null)
@@ -77,7 +86,7 @@ public class TaskServiceImpl implements TaskService {
      * @return 任务详情响应对象，包含任务所有字段信息
      */
     @Override
-    public TaskResponse getTaskById(Long userId, Long taskId) {
+    public TaskResponse getTaskById(@NotNull Long userId, @NotNull Long taskId) {
         Task task = findTask(taskId);
         checkReadPermission(userId, task); // 权限校验
         return new TaskResponse(task);
@@ -92,7 +101,7 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     @Transactional
-    public TaskResponse createTask(Long userId, TaskCreateRequest request) {
+    public TaskResponse createTask(@NotNull Long userId, @NotNull TaskCreateRequest request) {
         validateDeadline(request.getDeadline());
 
         Task task = new Task();
@@ -130,7 +139,7 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     @Transactional
-    public void deleteTask(Long userId, Long taskId) {
+    public void deleteTask(@NotNull Long userId, @NotNull Long taskId) {
         Task task = findTask(taskId);
         if (task.getTeamId() == null) {
             if (!userId.equals(task.getUserId())) {
@@ -152,7 +161,10 @@ public class TaskServiceImpl implements TaskService {
      */
     @Override
     @Transactional
-    public TaskResponse updateTask(Long userId, Long taskId, TaskUpdateRequest request) {
+    public TaskResponse updateTask(
+            @NotNull Long userId,
+            @NotNull Long taskId,
+            @NotNull TaskUpdateRequest request) {
         Task task = findTask(taskId);
 
         if (task.getTeamId() == null) {
@@ -197,7 +209,10 @@ public class TaskServiceImpl implements TaskService {
     // 私有辅助方法 
 
     // 查询个人任务和分配给用户的团队任务
-    private Specification<Task> myTasksSpec(Long userId, String status, String priority) {
+    private Specification<Task> myTasksSpec(
+            @NotNull Long userId,
+            @Nullable String status,
+            @Nullable String priority) {
         Specification<Task> spec = (root, query, builder) -> builder.or(
                 builder.and(builder.equal(root.get("userId"), userId), builder.isNull(root.get("teamId"))),
                 builder.and(builder.equal(root.get("assigneeId"), userId), builder.isNotNull(root.get("teamId")))
@@ -206,13 +221,20 @@ public class TaskServiceImpl implements TaskService {
     }
 
     // 查询指定团队的任务
-    private Specification<Task> teamTasksSpec(Long userId, Long teamId, String status, String priority) {
+    private Specification<Task> teamTasksSpec(
+            @NotNull Long userId,
+            @NotNull Long teamId,
+            @Nullable String status,
+            @Nullable String priority) {
         checkTeamPermission(teamId, userId);  // 权限校验
         Specification<Task> spec = (root, query, builder) -> builder.equal(root.get("teamId"), teamId);
         return statusPriorityFilters(spec, status, priority);
     }
 
-    private Specification<Task> statusPriorityFilters(Specification<Task> spec, String status, String priority) {
+    private Specification<Task> statusPriorityFilters(
+            @NotNull Specification<Task> spec,
+            @Nullable String status,
+            @Nullable String priority) {
         if (status != null && !status.isBlank()) {
             TaskStatus statusEnum;
             try {
@@ -235,7 +257,7 @@ public class TaskServiceImpl implements TaskService {
     }
     
     // 团队权限校验
-    private TeamMember checkTeamPermission(Long teamId, Long userId) {
+    private TeamMember checkTeamPermission(@NotNull Long teamId, @NotNull Long userId) {
         if (!teamRepository.existsById(teamId)) {
             throw new NotFoundException("团队不存在");
         }
@@ -243,7 +265,7 @@ public class TaskServiceImpl implements TaskService {
                 .orElseThrow(() -> new ForbiddenException("非团队成员无法访问团队任务"));
     }
 
-    private Pageable buildPageable(int page, int size, String sort) {
+    private Pageable buildPageable(int page, int size, @Nullable String sort) {
         int pageSize = Math.min(size, MAX_PAGE_SIZE);
         String field = "createdAt";
         Sort.Direction direction = Sort.Direction.DESC;
@@ -262,13 +284,13 @@ public class TaskServiceImpl implements TaskService {
         return PageRequest.of(page - 1, pageSize, Sort.by(direction, field));
     }
 
-    private Task findTask(Long taskId) {
+    private Task findTask(@NotNull Long taskId) {
         return taskRepository.findById(taskId)
                 .orElseThrow(() -> new NotFoundException("任务不存在"));
     }
 
     // 读取权限校验
-    private void checkReadPermission(Long userId, Task task) {
+    private void checkReadPermission(@NotNull Long userId, @NotNull Task task) {
         if (task.getTeamId() == null) {
             if (!userId.equals(task.getUserId())) {
                 throw new ForbiddenException("没有权限访问该个人任务");
@@ -278,20 +300,20 @@ public class TaskServiceImpl implements TaskService {
         }
     }
     
-    private void validateDeadline(LocalDateTime deadline) {
+    private void validateDeadline(@NotNull LocalDateTime deadline) {
         if (deadline.isBefore(LocalDateTime.now())) {
             throw new BadRequestException("截止时间不能为过去的时间");
         }
     }
 
-    private void ensureAdminOrOwner(Long teamId, Long userId) {
+    private void ensureAdminOrOwner(@NotNull Long teamId, @NotNull Long userId) {
         Role role = checkTeamPermission(teamId, userId).getRole();
         if (role != Role.ADMIN && role != Role.OWNER) {
             throw new ForbiddenException("只有拥有者或管理员才能执行此操作");
         }
     }
 
-    private void applyTaskUpdate(Task task, TaskUpdateRequest request) {
+    private void applyTaskUpdate(@NotNull Task task, @NotNull TaskUpdateRequest request) {
         if (request.getTitle() != null && !request.getTitle().isBlank()) {
             task.setTitle(request.getTitle());
         }
@@ -311,7 +333,7 @@ public class TaskServiceImpl implements TaskService {
         task.setUpdatedAt(LocalDateTime.now());
     }
 
-    private boolean isTeamMember(Long teamId, Long userId) {
+    private boolean isTeamMember(@NotNull Long teamId, @NotNull Long userId) {
         return teamMemberRepository.existsByTeamIdAndUserId(teamId, userId);
     }
 
