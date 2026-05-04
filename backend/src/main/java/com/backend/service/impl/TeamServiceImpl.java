@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.backend.dto.MyTeamResponse;
+import com.backend.dto.TeamMemberResponse;
 import com.backend.dto.TeamResponse;
 import com.backend.entity.Team;
 import com.backend.entity.TeamMember;
@@ -14,6 +15,7 @@ import com.backend.entity.TeamMember.Role;
 import com.backend.entity.User;
 import com.backend.exception.BadRequestException;
 import com.backend.exception.ConflictException;
+import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
 import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
@@ -116,5 +118,43 @@ public class TeamServiceImpl implements TeamService {
 
         log.info("查询用户的团队列表成功: userId={}, teamCount={}", userId, myTeams.size());
         return myTeams;
+    }
+
+    /**
+     * 查看团队成员列表
+     */
+    @Override
+    public List<TeamMemberResponse> getTeamMembers(Long teamId, Long userId) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("用户ID不合法");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 检查用户是否是团队成员（权限检查）
+        TeamMember userMember = teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
+                .orElseThrow(() -> new ForbiddenException("您不是该团队的成员"));
+
+        // 4. 查询团队的所有成员
+        List<TeamMember> teamMembers = teamMemberRepository.findByTeamId(teamId);
+
+        // 5. 转换为TeamMemberResponse（获取用户信息）
+        List<TeamMemberResponse> memberResponses = teamMembers.stream()
+                .map(member -> {
+                    User user = userRepository.findById(member.getUserId())
+                            .orElseThrow(() -> new NotFoundException("成员用户不存在"));
+                    return new TeamMemberResponse(member.getUserId(), user.getUsername(), member.getRole());
+                })
+                .collect(Collectors.toList());
+
+        log.info("查询团队成员列表成功: teamId={}, userId={}, memberCount={}", teamId, userId, memberResponses.size());
+        return memberResponses;
     }
 }
