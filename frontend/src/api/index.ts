@@ -1,5 +1,13 @@
 import request from '@/utils/http';
 import type { Task, TaskListResponse, CreateTaskData, UpdateTaskData } from '@/types/task';
+import type {
+  AddTeamMemberData,
+  CreateTeamData,
+  MyTeam,
+  Team,
+  TeamMember,
+  UpdateTeamMemberRoleData,
+} from '@/types/team';
 import type { LoginData, LoginRequestData, RegisterData } from '@/types/user';
 
 export const authApi = {
@@ -18,6 +26,7 @@ export const taskApi = {
     status?: 'TODO' | 'DOING' | 'DONE';
     priority?: 'LOW' | 'MEDIUM' | 'HIGH';
     sort?: string;
+    teamId?: number;
   }): Promise<TaskListResponse> {
     return request.get<TaskListResponse>('/tasks', { params });
   },
@@ -32,5 +41,26 @@ export const taskApi = {
   },
   async deleteTask(id: number) {
     return request.delete<null>(`/tasks/${id}`);
+  },
+};
+
+export const teamApi = {
+  async createTeam(data: CreateTeamData) {
+    return request.post<Team>('/teams', data);
+  },
+  async getMyTeams() {
+    return request.get<MyTeam[]>('/teams/my');
+  },
+  async getTeamMembers(teamId: number) {
+    return request.get<TeamMember[]>(`/teams/${teamId}/members`);
+  },
+  async addTeamMember(teamId: number, data: AddTeamMemberData) {
+    return request.post<null>(`/teams/${teamId}/members`, data);
+  },
+  async updateTeamMemberRole(teamId: number, userId: number, data: UpdateTeamMemberRoleData) {
+    return request.put<null>(`/teams/${teamId}/members/${userId}/role`, data);
+  },
+  async deleteTeamMember(teamId: number, userId: number) {
+    return request.delete<null>(`/teams/${teamId}/members/${userId}`);
   },
 };

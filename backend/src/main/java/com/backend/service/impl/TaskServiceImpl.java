@@ -2,14 +2,17 @@ package com.backend.service.impl;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
 import com.backend.dto.TaskCreateRequest;
 import com.backend.dto.TaskPageResponse;
@@ -18,90 +21,61 @@ import com.backend.dto.TaskUpdateRequest;
 import com.backend.entity.Task;
 import com.backend.entity.Task.TaskPriority;
 import com.backend.entity.Task.TaskStatus;
+import com.backend.entity.TeamMember;
+import com.backend.entity.TeamMember.Role;
 import com.backend.exception.BadRequestException;
 import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
 import com.backend.repository.TaskRepository;
+import com.backend.repository.TeamMemberRepository;
+import com.backend.repository.TeamRepository;
 import com.backend.service.TaskService;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 
-/**
- * 任务服务实现类
- * <p>实现了{@link TaskService}接口，提供任务相关的业务逻辑</p>
- */
 @Service
+@Validated
 @RequiredArgsConstructor
-public class TaskServiceImpl implements TaskService{
-    private final TaskRepository taskRepository;
-    // 最大分页大小
+public class TaskServiceImpl implements TaskService {
+
     private static final int MAX_PAGE_SIZE = 50;
+    private static final List<String> ALLOWED_SORT_FIELDS = List.of(
+        "createdAt", "deadline", "updatedAt");
+
+    private final TaskRepository taskRepository;
+    private final TeamRepository teamRepository;
+    private final TeamMemberRepository teamMemberRepository;
+
     /**
      * 查看任务列表（支持状态、优先级筛选，多字段排序）
      *
-     * @param userId  用户ID（筛选当前用户的任务，必传）
+     * @param userId  用户ID
      * @param page    页码（从1开始，<=0时默认1）
      * @param size    每页条数（<=0时默认10，>50时默认50）
      * @param status  任务状态筛选（可选值TODO/DOING/DONE，不传则不筛选）
      * @param priority 任务优先级筛选（可选值：LOW/MEDIUM/HIGH，不传则不筛选）
      * @param sort    排序参数（格式：字段名,方向，如"deadline,asc"；默认"createdAt,desc"）
+     * @param teamId  团队ID（可选）
      * @return 分页任务响应对象，包含当前页任务列表、总页数、总条数等
      */
     @Override
-    public TaskPageResponse listTasks(Long userId, int page, int size,
-                                      String status, String priority, String sort) {
-        if (size > MAX_PAGE_SIZE) {
-            size = MAX_PAGE_SIZE;
-        }   
-        // 定义允许排序的白名单
-        List<String> allowedSortFields = List.of("createdAt", "priority", "deadline", "status", "updatedAt");
-        
-        // 默认按创建时间降序排序
-        String field = "createdAt";
-        Sort.Direction direction = Sort.Direction.DESC;
-
-        // 解析前端传来的排序参数
-        if (sort != null && !sort.isEmpty()) {
-            String[] parts = sort.split(",");
-            String inputField = parts[0];
-            // 如果输入的排序字段在白名单中，则使用它，否则继续使用默认排序
-            if (allowedSortFields.contains(inputField)) {
-                field = inputField;
-                if (parts.length > 1 && "asc".equalsIgnoreCase(parts[1])) {
-                    direction = Sort.Direction.ASC;
-                }
-            } else {
-                throw new BadRequestException("不支持的排序字段: " + inputField);
-            }
-        }
-        Pageable pageable = PageRequest.of(page - 1, size, Sort.by(direction, field));
-
-        // 构建动态查询条件
-        Specification<Task> spec = (root, query, cb) -> cb.equal(root.get("userId"), userId);
-        if (status != null && !status.isEmpty()) {
-            TaskStatus statusEnum;
-            try {
-                statusEnum = TaskStatus.valueOf(status.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new BadRequestException("无效的状态值: " + status);
-            }
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), statusEnum));
-        }
-        if (priority != null && !priority.isEmpty()) {
-            TaskPriority priorityEnum;
-            try {
-                priorityEnum = TaskPriority.valueOf(priority.toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new BadRequestException("无效的优先级值: " + priority);
-            }
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("priority"), priorityEnum));
-        }
-
+    public TaskPageResponse listTasks(
+            @NotNull Long userId,
+            int page,
+            int size,
+            @Nullable String status,
+            @Nullable String priority,
+            @Nullable String sort,
+            @Nullable Long teamId) {
+        Pageable pageable = buildPageable(page, size, sort);
+        // 如果teamId为null，则查询个人任务和分配给用户的团队任务；否则查询指定团队的任务
+        Specification<Task> spec = (teamId == null)
+                ? myTasksSpec(userId, status, priority)     
+                : teamTasksSpec(userId, teamId, status, priority);  
         Page<Task> taskPage = taskRepository.findAll(spec, pageable);
-        List<TaskResponse> taskResponses = taskPage.getContent().stream()
-                .map(TaskResponse::new)
-                .toList();
-        return new TaskPageResponse(taskPage, taskResponses);
+        return new TaskPageResponse(taskPage,
+                taskPage.getContent().stream().map(TaskResponse::new).toList());
     }
 
     /**
@@ -112,12 +86,9 @@ public class TaskServiceImpl implements TaskService{
      * @return 任务详情响应对象，包含任务所有字段信息
      */
     @Override
-    public TaskResponse getTaskById(Long userId, Long taskId) {
-        Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new NotFoundException("任务不存在"));
-        if (!task.getUserId().equals(userId)) {
-            throw new ForbiddenException("无权访问该任务");
-        }
+    public TaskResponse getTaskById(@NotNull Long userId, @NotNull Long taskId) {
+        Task task = findTask(taskId);
+        checkReadPermission(userId, task); // 权限校验
         return new TaskResponse(task);
     }
 
@@ -130,68 +101,220 @@ public class TaskServiceImpl implements TaskService{
      */
     @Override
     @Transactional
-    public TaskResponse createTask(Long userId, TaskCreateRequest request) {
-        // 截止时间不能是过去
-        if (request.getDeadline().isBefore(LocalDateTime.now())) {
-            throw new BadRequestException("截止时间不能是过去的时间");
-        }
+    public TaskResponse createTask(@NotNull Long userId, @NotNull TaskCreateRequest request) {
+        validateDeadline(request.getDeadline());
+
         Task task = new Task();
         task.setUserId(userId);
+        task.setTeamId(request.getTeamId());
+
+        if (request.getTeamId() == null) { // 个人任务
+            if (request.getAssigneeId() != null) {
+                throw new BadRequestException("个人任务不支持指定负责人");
+            }
+            task.setAssigneeId(null);
+        } else { // 团队任务
+            ensureAdminOrOwner(request.getTeamId(), userId); // 权限校验
+            Long assigneeId = request.getAssigneeId();
+            if (assigneeId != null && !isTeamMember(request.getTeamId(), assigneeId)) {
+                throw new BadRequestException("任务只能分配给当前团队成员");
+            }
+            task.setAssigneeId(assigneeId);
+        }
+
         task.setTitle(request.getTitle());
         task.setDescription(request.getDescription());
+        task.setStatus(Optional.ofNullable(request.getStatus()).orElse(TaskStatus.TODO));
+        task.setPriority(Optional.ofNullable(request.getPriority()).orElse(TaskPriority.MEDIUM));
         task.setDeadline(request.getDeadline());
-        if (request.getStatus() != null) {
-            task.setStatus(request.getStatus());
-        } else {
-            task.setStatus(TaskStatus.TODO);        // 状态默认TODO
-        }
-        if (request.getPriority() != null) {
-            task.setPriority(request.getPriority());
-        } else {
-            task.setPriority(TaskPriority.MEDIUM);  // 优先级默认MEDIUM
-        }
-        task.setCreatedAt(LocalDateTime.now());
-        task.setUpdatedAt(LocalDateTime.now());
-        // 保存任务到数据库
-        Task savedTask = taskRepository.save(task);
-        // 返回任务响应
-        return new TaskResponse(savedTask);
-    }
 
-    /**
-     * 删除任务
-     *
-     * @param userId  用户ID（用于校验任务归属权，必传）
-     * @param taskId  任务ID（必传）
-     */
-    @Override
-    @Transactional
-    public void deleteTask(Long userId, Long taskId) {
-        Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new NotFoundException("任务不存在"));
-        if (!task.getUserId().equals(userId)) {
-            throw new ForbiddenException("无权删除该任务");
-        }
-        taskRepository.delete(task);
+        return new TaskResponse(taskRepository.save(task));
     }
     
     /**
-     * 更新任务
+     * 删除任务
      *
-     * @param userId  用户ID（用于校验任务归属权，必传）
+     * @param userId  用户ID（必传）
      * @param taskId  任务ID（必传）
-     * @param request 任务更新请求对象
-     * @return 任务响应对象，包含更新后的任务信息
      */
     @Override
     @Transactional
-    public TaskResponse updateTask(Long userId, Long taskId, TaskUpdateRequest request) {
-        Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new NotFoundException("任务不存在"));
-        if (!task.getUserId().equals(userId)) {
-            throw new ForbiddenException("无权修改该任务");
+    public void deleteTask(@NotNull Long userId, @NotNull Long taskId) {
+        Task task = findTask(taskId);
+        if (task.getTeamId() == null) {
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("没有权限删除该个人任务");
+            }
+        } else {
+            ensureAdminOrOwner(task.getTeamId(), userId);
         }
-        if (request.getTitle() != null && !request.getTitle().isEmpty()) {
+        taskRepository.delete(task);
+    }
+
+    /**
+     * 更新任务
+     *
+     * @param userId  用户ID（必传）
+     * @param taskId  任务ID（必传）
+     * @param request 任务更新请求对象，包含可更新的字段信息
+     * @return 更新后的任务响应对象
+     */
+    @Override
+    @Transactional
+    public TaskResponse updateTask(
+            @NotNull Long userId,
+            @NotNull Long taskId,
+            @NotNull TaskUpdateRequest request) {
+        Task task = findTask(taskId);
+
+        if (task.getTeamId() == null) {
+            // 个人任务
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("没有权限更新该个人任务");
+            }
+            if (request.getAssigneeId() != null) {
+                throw new BadRequestException("个人任务不支持指定负责人");
+            }
+            applyTaskUpdate(task, request);
+        } else {
+            // 团队任务
+            TeamMember member = checkTeamPermission(task.getTeamId(), userId);
+            Role role = member.getRole();
+
+            if (role == Role.MEMBER) {
+                // Member只能修改自己任务的状态
+                if (!userId.equals(task.getAssigneeId())) {
+                    throw new ForbiddenException("团队成员只能操作分配给自己的任务");
+                }
+                if (request.getStatus() == null ||
+                        request.getTitle() != null || request.getDescription() != null ||
+                        request.getPriority() != null || request.getDeadline() != null ||
+                        request.getAssigneeId() != null) {
+                    throw new ForbiddenException("团队成员只能修改任务状态");
+                }
+                task.setStatus(request.getStatus());
+            } else { // ADMIN or OWNER
+                if (request.getAssigneeId() != null && !isTeamMember(task.getTeamId(), request.getAssigneeId())) {
+                    throw new BadRequestException("任务只能分配给当前团队成员");
+                }
+                applyTaskUpdate(task, request);
+                if (request.getAssigneeId() != null) {
+                    task.setAssigneeId(request.getAssigneeId());
+                }
+            }
+        }
+        return new TaskResponse(taskRepository.save(task));
+    }
+
+    // 私有辅助方法 
+
+    // 查询个人任务和分配给用户的团队任务
+    private Specification<Task> myTasksSpec(
+            @NotNull Long userId,
+            @Nullable String status,
+            @Nullable String priority) {
+        Specification<Task> spec = (root, query, builder) -> builder.or(
+                builder.and(builder.equal(root.get("userId"), userId), builder.isNull(root.get("teamId"))),
+                builder.and(builder.equal(root.get("assigneeId"), userId), builder.isNotNull(root.get("teamId")))
+        );
+        return statusPriorityFilters(spec, status, priority);
+    }
+
+    // 查询指定团队的任务
+    private Specification<Task> teamTasksSpec(
+            @NotNull Long userId,
+            @NotNull Long teamId,
+            @Nullable String status,
+            @Nullable String priority) {
+        checkTeamPermission(teamId, userId);  // 权限校验
+        Specification<Task> spec = (root, query, builder) -> builder.equal(root.get("teamId"), teamId);
+        return statusPriorityFilters(spec, status, priority);
+    }
+
+    private Specification<Task> statusPriorityFilters(
+            @NotNull Specification<Task> spec,
+            @Nullable String status,
+            @Nullable String priority) {
+        if (status != null && !status.isBlank()) {
+            TaskStatus statusEnum;
+            try {
+                statusEnum = TaskStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException("无效的任务状态: " + status);
+            }
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("status"), statusEnum));
+        }
+        if (priority != null && !priority.isBlank()) {
+            TaskPriority priorityEnum;
+            try {
+                priorityEnum = TaskPriority.valueOf(priority.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException("无效的任务优先级: " + priority);
+            }
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("priority"), priorityEnum));
+        }
+        return spec;
+    }
+    
+    // 团队权限校验
+    private TeamMember checkTeamPermission(@NotNull Long teamId, @NotNull Long userId) {
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+        return teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
+                .orElseThrow(() -> new ForbiddenException("非团队成员无法访问团队任务"));
+    }
+
+    private Pageable buildPageable(int page, int size, @Nullable String sort) {
+        int pageSize = Math.min(size, MAX_PAGE_SIZE);
+        String field = "createdAt";
+        Sort.Direction direction = Sort.Direction.DESC;
+
+        if (sort != null && !sort.isBlank()) {
+            String[] parts = sort.split(",");
+            String inputField = parts[0];
+            if (!ALLOWED_SORT_FIELDS.contains(inputField)) {
+                throw new BadRequestException("不支持的排序字段: " + inputField);
+            }
+            field = inputField;
+            if (parts.length > 1 && "asc".equalsIgnoreCase(parts[1])) {
+                direction = Sort.Direction.ASC;
+            }
+        }
+        return PageRequest.of(page - 1, pageSize, Sort.by(direction, field));
+    }
+
+    private Task findTask(@NotNull Long taskId) {
+        return taskRepository.findById(taskId)
+                .orElseThrow(() -> new NotFoundException("任务不存在"));
+    }
+
+    // 读取权限校验
+    private void checkReadPermission(@NotNull Long userId, @NotNull Task task) {
+        if (task.getTeamId() == null) {
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("没有权限访问该个人任务");
+            }
+        } else {
+            checkTeamPermission(task.getTeamId(), userId);
+        }
+    }
+    
+    private void validateDeadline(@NotNull LocalDateTime deadline) {
+        if (deadline.isBefore(LocalDateTime.now())) {
+            throw new BadRequestException("截止时间不能为过去的时间");
+        }
+    }
+
+    private void ensureAdminOrOwner(@NotNull Long teamId, @NotNull Long userId) {
+        Role role = checkTeamPermission(teamId, userId).getRole();
+        if (role != Role.ADMIN && role != Role.OWNER) {
+            throw new ForbiddenException("只有拥有者或管理员才能执行此操作");
+        }
+    }
+
+    private void applyTaskUpdate(@NotNull Task task, @NotNull TaskUpdateRequest request) {
+        if (request.getTitle() != null && !request.getTitle().isBlank()) {
             task.setTitle(request.getTitle());
         }
         if (request.getDescription() != null) {
@@ -204,14 +327,14 @@ public class TaskServiceImpl implements TaskService{
             task.setPriority(request.getPriority());
         }
         if (request.getDeadline() != null) {
-            // 截止时间不能是过去
-            if (request.getDeadline().isBefore(LocalDateTime.now())) {
-                throw new BadRequestException("截止时间不能是过去的时间");
-            }
+            validateDeadline(request.getDeadline());
             task.setDeadline(request.getDeadline());
         }
         task.setUpdatedAt(LocalDateTime.now());
-        Task updated = taskRepository.save(task);
-        return new TaskResponse(updated);
     }
+
+    private boolean isTeamMember(@NotNull Long teamId, @NotNull Long userId) {
+        return teamMemberRepository.existsByTeamIdAndUserId(teamId, userId);
+    }
+
 }
