@@ -178,10 +178,16 @@ public class Task {
         this.updatedAt = LocalDateTime.now();
     }
 
+    /**
+     * 任务状态枚举
+     */
     public enum TaskStatus {
         TODO, DOING, DONE
     }
 
+    /**
+     * 任务优先级枚举
+     */
     public enum TaskPriority {
         LOW, MEDIUM, HIGH
     }
