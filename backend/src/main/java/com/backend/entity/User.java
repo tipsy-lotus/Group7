@@ -60,7 +60,12 @@ public class User {
     private LocalDateTime updatedAt;
 
     // 构造方法
-
+    /**
+     * 业务构造方法（注册用户时使用）
+     *
+     * @param username     用户名
+     * @param passwordHash 加密后的密码
+     */
     public User(String username, String passwordHash) {
         this.username = username;
         this.passwordHash = passwordHash;
