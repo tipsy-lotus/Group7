@@ -1,8 +1,8 @@
-# Lab1 - Task Manager
+# Lab2 - Task Manager
 
 ## 项目简介
 
-本项目为软件工程课程 Lab1 成果，实现了一个**前后端分离**、基于数据库的 Web 应用系统的最小可运行版本，实现**用户注册、用户登录**，以及**个人任务的基础管理**功能。
+本项目为软件工程课程 Lab2 成果，实现了一个**前后端分离**、基于数据库的 Web 应用系统的最小可运行版本，不仅实现了**用户注册、用户登录**和**个人任务管理**（Lab1），还扩展了**团队管理、团队任务管理**以及**基于角色的权限控制体系**（Lab2）。
 
 ## 目录结构
 
@@ -10,6 +10,7 @@
 Group7/
 ├── backend/                 # Spring Boot 后端
 │   ├── src/main/java/com/backend
+│   │   ├── common/          # 统一响应封装（Result）
 │   │   ├── controller/      # REST API 控制器
 │   │   ├── service/         # 业务逻辑层
 │   │   ├── repository/      # 数据访问层
@@ -26,10 +27,16 @@ Group7/
 │   │   ├── router/          # 路由配置
 │   │   ├── types/           # TypeScript 类型定义
 │   │   ├── utils/           # HTTP 请求封装（拦截器）
-│   │   └── views/           # 页面组件（登录/注册/任务管理）
+│   │   └── views/           # 页面组件
+│   │       ├── LoginPage.vue        # 登录页
+│   │       ├── RegisterPage.vue     # 注册页
+│   │       ├── TasksPage.vue        # 任务管理页（个人 + 团队任务）
+│   │       ├── MyTeamsPage.vue      # 我的团队列表页
+│   │       └── TeamSpacePage.vue    # 团队空间页（成员管理 + 团队任务）
 │   └── package.json
 └── docs/
-    └── api.md               # 接口文档
+    ├── api.md               # 接口文档
+    └── images/              # 功能演示图
 ```
 
 ## 技术栈
@@ -112,6 +119,26 @@ npm run dev
 - 支持分页展示任务列表、筛选特定状态/优先级任务、根据创建/截止时间升/降序排序
 - 任务数据能够正确保存到数据库中
 
+### 3. 团队管理
+
+本项目中的团队管理功能实现如下：
+
+- 登录用户可创建团队（团队名称 2-50 字符，可选描述） 
+- 创建者自动成为团队的 Owner（拥有者） 
+- 可查看自己加入的所有团队列表、团队成员列表 
+- Owner 可通过用户名添加成员到团队、可修改成员角色、可删除成员
+
+### 4. 团队任务管理 
+
+本项目中的团队任务管理功能实现如下：
+
+- Admin/Owner 可在团队中创建任务并分配给团队成员  
+- Admin/Owner 可修改任务所有字段、删除任务、重新分配任务 
+- 所有团队成员可浏览团队中的所有任务
+- Member 只能修改分配给自己的任务的状态，不能修改其他字段 
+- 非团队成员无法访问团队数据 
+- 团队任务与个人任务在任务管理页统一展示，通过标签区分
+
 ## 使用说明
 
 ### 基本用法
@@ -127,6 +154,13 @@ npm run dev
    - 点击任务查看详情
     ![alt text](./docs/images/createtask.gif)
 
+   - 创建团队
+    ![alt text](./docs/images/createTeam.gif)
+   - 添加、设置团队成员
+    ![alt text](./docs/images/addMember_setRole.gif)
+   - 创建团队任务（填写标题、描述、优先级、执行者、截止时间等）
+    ![alt text](./docs/images/creatTeamtask.gif)
+    
 ### 接口设计
 - 详细接口定义请参考 [接口文档](./docs/api.md)
 - 接口示例（调用任务列表）：
