@@ -4,6 +4,9 @@ import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.backend.entity.Task;
@@ -108,4 +111,38 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
      * @param teamId 团队ID
      */
     void deleteByTeamId(Long teamId);
+
+    // ==================== 任务依赖变动相关（Lab3 新增） ====================
+    /**
+     * 查询某个团队中指定负责人尚未完成的任务
+     * <p>
+     * 用于成员离开或被移出团队前，判断其是否仍有未完成任务。
+     * </p>
+     *
+     * @param teamId     团队ID
+     * @param assigneeId 负责人用户ID
+     * @param status     需要排除的任务状态，通常为DONE
+     * @return 未完成任务列表
+     */
+    List<Task> findByTeamIdAndAssigneeIdAndStatusNot(Long teamId, Long assigneeId, TaskStatus status);
+
+    /**
+     * 将某个团队中指定成员负责的未完成任务设置为未分配
+     * <p>
+     * 用于成员离开或被移出团队后，清理其仍负责的未完成任务。
+     * </p>
+     *
+     * @param teamId 团队ID
+     * @param userId 离开或被移出的用户ID
+     * @return 被更新的任务数量
+     */
+    @Modifying
+    @Query("""
+            update Task t
+            set t.assigneeId = null
+            where t.teamId = :teamId
+              and t.assigneeId = :userId
+              and t.status <> com.backend.entity.Task.TaskStatus.DONE
+            """)
+    int unassignUnfinishedTasks(@Param("teamId") Long teamId, @Param("userId") Long userId);
 }
