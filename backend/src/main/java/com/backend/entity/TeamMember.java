@@ -22,7 +22,7 @@ import lombok.NoArgsConstructor;
  * 对应数据库表：team_members
  * </p>
  * <p>
- * 记录用户与团队的关联关系，包含角色权限信息。
+ * 记录用户与团队的关联关系，包含角色权限与成员生命周期状态。
  * </p>
  */
 @Entity
@@ -54,13 +54,33 @@ public class TeamMember {
 
     /**
      * 角色权限
-     * - OWNER: 团队所有者，拥有最高权限
-     * - ADMIN: 管理员，可管理成员和任务
-     * - MEMBER: 普通成员，可查看和操作任务
+     * <p>
+     * OWNER：团队所有者，拥有最高权限
+     * ADMIN：管理员，可管理成员和任务
+     * MEMBER：普通成员，可查看和操作任务
+     * </p>
      */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role;
+
+    /**
+     * 成员生命周期状态
+     * <p>
+     * ACTIVE：当前仍是团队成员
+     * LEFT：成员主动离开团队
+     * REMOVED：成员被Owner移出团队
+     * </p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MemberStatus status = MemberStatus.ACTIVE;
+
+    /**
+     * 成员离开或被移出时间
+     */
+    @Column(name = "left_at")
+    private LocalDateTime leftAt;
 
     /**
      * 创建时间
@@ -111,5 +131,14 @@ public class TeamMember {
         OWNER,
         ADMIN,
         MEMBER
+    }
+
+    /**
+     * 成员生命周期状态枚举
+     */
+    public enum MemberStatus {
+        ACTIVE,
+        LEFT,
+        REMOVED
     }
 }
