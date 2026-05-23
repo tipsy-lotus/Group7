@@ -3,6 +3,8 @@ package com.backend.repository;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.backend.entity.TaskDependency;
@@ -37,6 +39,35 @@ public interface TaskDependencyRepository extends JpaRepository<TaskDependency, 
      * @return 是否存在该依赖关系
      */
     boolean existsByTaskIdAndDependsOnTaskId(Long taskId, Long dependsOnTaskId);
+
+    /**
+     * 检查某个任务是否被其他任务依赖
+     * <p>
+     * 用于删除任务前判断该任务是否仍作为其他任务的前置任务。
+     * </p>
+     *
+     * @param dependsOnTaskId 前置任务ID
+     * @return 是否存在后继依赖
+     */
+    boolean existsByDependsOnTaskId(Long dependsOnTaskId);
+
+    /**
+     * 检查某个任务是否存在未完成的前置任务
+     * <p>
+     * 用于限制任务不能在前置任务未完成时被修改为DONE状态。
+     * </p>
+     *
+     * @param taskId 当前任务ID（后继任务）
+     * @return 是否存在未完成前置任务
+     */
+    @Query("""
+            select count(td) > 0
+            from TaskDependency td
+            join Task t on td.dependsOnTaskId = t.id
+            where td.taskId = :taskId
+              and t.status <> com.backend.entity.Task.TaskStatus.DONE
+            """)
+    boolean existsUnfinishedPredecessor(@Param("taskId") Long taskId);
 
     /**
      * 删除指定的任务依赖关系
