@@ -23,10 +23,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
-
 /**
  * 任务控制器，处理与任务相关的 API 请求。
- * <p>包括任务的增删改查等操作。</p>
+ * <p>
+ * 包括任务的增删改查等操作。
+ * </p>
  */
 @RestController
 @RequestMapping("/api/tasks")
@@ -56,7 +57,7 @@ public class TaskController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String priority,
             @RequestParam(required = false) String sort,
-            @RequestParam(required = false) Long teamId) {
+            @RequestParam(required = false) @Min(value = 1, message = "团队ID必须大于0") Long teamId) {
         return Result.success(taskService.listTasks(userId, page, size, status, priority, sort, teamId));
     }
 
@@ -70,7 +71,7 @@ public class TaskController {
     @GetMapping("/{id}")
     public Result<TaskResponse> getTask(
             @RequestAttribute("userId") Long userId,
-            @PathVariable Long id) {
+            @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id) {
         return Result.success(taskService.getTaskById(userId, id));
     }
 
@@ -99,7 +100,7 @@ public class TaskController {
     @DeleteMapping("/{id}")
     public Result<Void> deleteTask(
             @RequestAttribute("userId") Long userId,
-            @PathVariable Long id) {
+            @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id) {
         taskService.deleteTask(userId, id);
         return Result.success("删除成功", null);
     }
@@ -115,7 +116,7 @@ public class TaskController {
     @PutMapping("/{id}")
     public Result<TaskResponse> updateTask(
             @RequestAttribute("userId") Long userId,
-            @PathVariable Long id,
+            @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id,
             @Valid @RequestBody TaskUpdateRequest request) {
         TaskResponse updatedTask = taskService.updateTask(userId, id, request);
         return Result.success("更新成功", updatedTask);
