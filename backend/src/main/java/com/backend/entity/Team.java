@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -60,6 +62,23 @@ public class Team {
     private Long ownerId;
 
     /**
+     * 团队生命周期状态
+     * <p>
+     * ACTIVE：正常使用中
+     * DISBANDED：已解散
+     * </p>
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private TeamStatus status = TeamStatus.ACTIVE;
+
+    /**
+     * 团队解散时间
+     */
+    @Column(name = "disbanded_at")
+    private LocalDateTime disbandedAt;
+
+    /**
      * 创建时间
      */
     @Column(name = "created_at")
@@ -110,5 +129,13 @@ public class Team {
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
+    }
+
+    /**
+     * 团队生命周期状态枚举
+     */
+    public enum TeamStatus {
+        ACTIVE,
+        DISBANDED
     }
 }
