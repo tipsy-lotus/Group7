@@ -1,6 +1,7 @@
 package com.backend.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import com.backend.entity.Task;
 import com.backend.entity.Task.TaskPriority;
@@ -35,6 +36,10 @@ public class TaskResponse {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updatedAt;
 
+    private List<TaskDependencyResponse> predecessors;
+    private List<TaskDependencyResponse> successors;
+    private Boolean blockedByUnfinishedDependencies;
+
     public TaskResponse(Task task) {
         this.id = task.getId();
         this.title = task.getTitle();
@@ -47,5 +52,16 @@ public class TaskResponse {
         this.assigneeId = task.getAssigneeId();
         this.createdAt = task.getCreatedAt();
         this.updatedAt = task.getUpdatedAt();
+    }
+
+    public TaskResponse(
+            Task task,
+            List<TaskDependencyResponse> predecessors,
+            List<TaskDependencyResponse> successors,
+            Boolean blockedByUnfinishedDependencies) {
+        this(task);
+        this.predecessors = predecessors;
+        this.successors = successors;
+        this.blockedByUnfinishedDependencies = blockedByUnfinishedDependencies;
     }
 }

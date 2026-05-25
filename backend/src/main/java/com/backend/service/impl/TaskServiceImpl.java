@@ -1,8 +1,16 @@
 package com.backend.service.impl;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -15,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import com.backend.dto.TaskCreateRequest;
+import com.backend.dto.TaskDependencyListResponse;
+import com.backend.dto.TaskDependencyResponse;
 import com.backend.dto.TaskPageResponse;
 import com.backend.dto.TaskResponse;
 import com.backend.dto.TaskUpdateRequest;
@@ -22,10 +32,13 @@ import com.backend.entity.Task;
 import com.backend.entity.Task.TaskPriority;
 import com.backend.entity.Task.TaskStatus;
 import com.backend.entity.TaskDependency;
+import com.backend.entity.Team;
+import com.backend.entity.Team.TeamStatus;
 import com.backend.entity.TeamMember;
 import com.backend.entity.TeamMember.MemberStatus;
 import com.backend.entity.TeamMember.Role;
 import com.backend.exception.BadRequestException;
+import com.backend.exception.ConflictException;
 import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
 import com.backend.repository.TaskDependencyRepository;
@@ -47,6 +60,7 @@ public class TaskServiceImpl implements TaskService {
             "createdAt", "deadline", "updatedAt");
 
     private final TaskRepository taskRepository;
+    private final TaskDependencyRepository taskDependencyRepository;
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final TaskDependencyRepository taskDependencyRepository;
@@ -78,8 +92,12 @@ public class TaskServiceImpl implements TaskService {
                 ? myTasksSpec(userId, status, priority)
                 : teamTasksSpec(userId, teamId, status, priority);
         Page<Task> taskPage = taskRepository.findAll(spec, pageable);
+        Map<Long, Boolean> blockedMap = buildBlockedMap(taskPage.getContent());
+        // 输出任务列表时，返回每个任务是否存在未完成的前置任务
         return new TaskPageResponse(taskPage,
-                taskPage.getContent().stream().map(TaskResponse::new).toList());
+                taskPage.getContent().stream()
+                        .map(task -> new TaskResponse(task, null, null, blockedMap.getOrDefault(task.getId(), false)))
+                        .toList());
     }
 
     /**
@@ -93,7 +111,12 @@ public class TaskServiceImpl implements TaskService {
     public TaskResponse getTaskById(@NotNull Long userId, @NotNull Long taskId) {
         Task task = findTask(taskId);
         checkReadPermission(userId, task); // 权限校验
-        return new TaskResponse(task);
+        TaskDependencyListResponse dependencies = buildDependencyList(task);
+        return new TaskResponse(
+                task,
+                dependencies.getPredecessors(),
+                dependencies.getSuccessors(),
+                taskDependencyRepository.existsUnfinishedPredecessor(task.getId()));
     }
 
     /**
@@ -132,7 +155,8 @@ public class TaskServiceImpl implements TaskService {
         task.setPriority(Optional.ofNullable(request.getPriority()).orElse(TaskPriority.MEDIUM));
         task.setDeadline(request.getDeadline());
 
-        return new TaskResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+        return new TaskResponse(savedTask, null, null, false);
     }
 
     /**
@@ -152,13 +176,9 @@ public class TaskServiceImpl implements TaskService {
         } else {
             ensureAdminOrOwner(task.getTeamId(), userId);
         }
-        // 清理相关的依赖关系
-        List<TaskDependency> dependencies = taskDependencyRepository.findByTaskId(taskId);
-        taskDependencyRepository.deleteAll(dependencies);
-
-        List<TaskDependency> dependents = taskDependencyRepository.findByDependsOnTaskId(taskId);
-        taskDependencyRepository.deleteAll(dependents);
-
+        // 删除任务时同时删除相关依赖关系，但后继任务仍保留
+        taskDependencyRepository.deleteByTaskId(taskId);
+        taskDependencyRepository.deleteByDependsOnTaskId(taskId);
         taskRepository.delete(task);
     }
 
@@ -203,7 +223,7 @@ public class TaskServiceImpl implements TaskService {
                         request.getAssigneeId() != null) {
                     throw new ForbiddenException("团队成员只能修改任务状态");
                 }
-                task.setStatus(request.getStatus());
+                changeTaskStatus(task, request.getStatus()); // 状态变更需要单独校验依赖关系
             } else { // ADMIN or OWNER
                 if (request.getAssigneeId() != null && !isTeamMember(task.getTeamId(), request.getAssigneeId())) {
                     throw new BadRequestException("任务只能分配给当前团队成员");
@@ -213,7 +233,63 @@ public class TaskServiceImpl implements TaskService {
                 task.setAssigneeId(request.getAssigneeId());
             }
         }
-        return new TaskResponse(taskRepository.save(task));
+        Task savedTask = taskRepository.save(task);
+        return new TaskResponse(
+                savedTask,
+                null,
+                null,
+                taskDependencyRepository.existsUnfinishedPredecessor(savedTask.getId()));
+    }
+
+    /**
+     * 添加任务依赖
+     * 
+     * @param userId 当前用户ID（必传）
+     * @param taskId 任务ID（必传）
+     * @param dependsOnTaskId 前置任务ID（必传）
+     */
+    @Override
+    @Transactional
+    public void addTaskDependency(
+            @NotNull Long userId,
+            @NotNull Long taskId,
+            @NotNull Long dependsOnTaskId) {
+        Task task = findTask(taskId);
+        Task predecessor = findTask(dependsOnTaskId);
+        checkDependencyWritePermission(userId, task);
+        validateDependencyScope(userId, task, predecessor);
+
+        if (taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)) {
+            throw new ConflictException("依赖关系已存在");
+        }
+        if (wouldCreateCycle(taskId, dependsOnTaskId)) {
+            throw new BadRequestException("依赖关系不能形成循环");
+        }
+
+        taskDependencyRepository.save(new TaskDependency(taskId, dependsOnTaskId));
+    }
+
+    /**
+     * 删除任务依赖
+     * 
+     * @param userId 当前用户ID（必传）
+     * @param taskId 任务ID（必传）
+     * @param dependsOnTaskId 前置任务ID（必传）
+     */
+    @Override
+    @Transactional
+    public void deleteTaskDependency(
+            @NotNull Long userId,
+            @NotNull Long taskId,
+            @NotNull Long dependsOnTaskId) {
+        Task task = findTask(taskId);
+        findTask(dependsOnTaskId);
+        checkDependencyWritePermission(userId, task);
+
+        if (!taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)) {
+            throw new NotFoundException("依赖关系不存在");
+        }
+        taskDependencyRepository.deleteByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId);
     }
 
     // 私有辅助方法
@@ -267,11 +343,13 @@ public class TaskServiceImpl implements TaskService {
 
     // 团队权限校验
     private TeamMember checkTeamPermission(@NotNull Long teamId, @NotNull Long userId) {
-        if (!teamRepository.existsById(teamId)) {
-            throw new NotFoundException("团队不存在");
+        Team team = teamRepository.findById(teamId)
+                .orElseThrow(() -> new NotFoundException("团队不存在"));
+        if (team.getStatus() == TeamStatus.DISBANDED) {
+            throw new ConflictException("团队已解散，无法继续操作团队任务");
         }
         return teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE)
-                .orElseThrow(() -> new ForbiddenException("您不是该团队的有效成员，无法访问团队任务"));
+                .orElseThrow(() -> new ForbiddenException("当前用户已不是该团队的有效成员"));
     }
 
     private Pageable buildPageable(int page, int size, @Nullable String sort) {
@@ -330,7 +408,7 @@ public class TaskServiceImpl implements TaskService {
             task.setDescription(request.getDescription());
         }
         if (request.getStatus() != null) {
-            task.setStatus(request.getStatus());
+            changeTaskStatus(task, request.getStatus());
         }
         if (request.getPriority() != null) {
             task.setPriority(request.getPriority());
@@ -344,6 +422,94 @@ public class TaskServiceImpl implements TaskService {
 
     private boolean isTeamMember(@NotNull Long teamId, @NotNull Long userId) {
         return teamMemberRepository.existsByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE);
+    }
+
+    private void changeTaskStatus(@NotNull Task task, @NotNull TaskStatus targetStatus) {
+        if (targetStatus == TaskStatus.DONE && taskDependencyRepository.existsUnfinishedPredecessor(task.getId())) {
+            throw new BadRequestException("当前任务存在未完成前置任务，不能标记为DONE");
+        }
+        task.setStatus(targetStatus);
+    }
+
+    private void checkDependencyWritePermission(@NotNull Long userId, @NotNull Task task) {
+        if (task.getTeamId() == null) {
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("无权执行该操作");
+            }
+        } else {
+            ensureAdminOrOwner(task.getTeamId(), userId);
+        }
+    }
+
+    private void validateDependencyScope(@NotNull Long userId, @NotNull Task task, @NotNull Task predecessor) {
+        if (task.getId().equals(predecessor.getId())) {
+            throw new BadRequestException("任务不能依赖自身");
+        }
+        if (task.getTeamId() == null) {
+            if (predecessor.getTeamId() != null || !userId.equals(task.getUserId())
+                    || !userId.equals(predecessor.getUserId())) {
+                throw new BadRequestException("个人任务只能依赖当前用户自己的其他个人任务");
+            }
+            return;
+        }
+        if (predecessor.getTeamId() == null || !task.getTeamId().equals(predecessor.getTeamId())) {
+            throw new BadRequestException("团队任务只能依赖同一团队中的其他任务");
+        }
+    }
+
+    private boolean wouldCreateCycle(@NotNull Long taskId, @NotNull Long dependsOnTaskId) {
+        ArrayDeque<Long> stack = new ArrayDeque<>();
+        Set<Long> visited = new HashSet<>();
+        stack.push(dependsOnTaskId);
+
+        while (!stack.isEmpty()) {
+            Long currentTaskId = stack.pop();
+            if (currentTaskId.equals(taskId)) {
+                return true;
+            }
+            if (!visited.add(currentTaskId)) {
+                continue;
+            }
+            taskDependencyRepository.findByTaskId(currentTaskId).stream()
+                    .map(TaskDependency::getDependsOnTaskId)
+                    .forEach(stack::push);
+        }
+        return false;
+    }
+
+    private TaskDependencyListResponse buildDependencyList(@NotNull Task task) {
+        List<TaskDependency> predecessorEdges = taskDependencyRepository.findByTaskId(task.getId());
+        List<TaskDependency> successorEdges = taskDependencyRepository.findByDependsOnTaskId(task.getId());
+        return new TaskDependencyListResponse(
+                buildDependencyResponses(predecessorEdges.stream().map(TaskDependency::getDependsOnTaskId).toList()),
+                buildDependencyResponses(successorEdges.stream().map(TaskDependency::getTaskId).toList()));
+    }
+
+    private List<TaskDependencyResponse> buildDependencyResponses(@NotNull List<Long> taskIds) {
+        if (taskIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, Task> taskMap = taskRepository.findAllById(taskIds).stream()
+                .collect(Collectors.toMap(Task::getId, Function.identity()));
+        List<TaskDependencyResponse> responses = new ArrayList<>();
+        for (Long taskId : taskIds) {
+            Task task = taskMap.get(taskId);
+            if (task != null) {
+                responses.add(new TaskDependencyResponse(
+                        task.getId(),
+                        task.getTitle(),
+                        task.getStatus(),
+                        task.getTeamId()));
+            }
+        }
+        return responses;
+    }
+
+    private Map<Long, Boolean> buildBlockedMap(@NotNull List<Task> tasks) {
+        return tasks.stream()
+                .collect(Collectors.toMap(
+                        Task::getId,
+                        task -> taskDependencyRepository.existsUnfinishedPredecessor(task.getId())));
     }
 
 }

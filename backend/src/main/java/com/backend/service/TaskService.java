@@ -1,11 +1,11 @@
 package com.backend.service;
 
+import org.springframework.lang.Nullable;
+
 import com.backend.dto.TaskCreateRequest;
 import com.backend.dto.TaskPageResponse;
 import com.backend.dto.TaskResponse;
 import com.backend.dto.TaskUpdateRequest;
-
-import org.springframework.lang.Nullable;
 
 public interface TaskService {
     // 查看任务列表（支持分页和筛选）
@@ -18,7 +18,7 @@ public interface TaskService {
             @Nullable String sort,
             @Nullable Long teamId);
 
-    // 查看单个任务详情
+    // 查看单个任务详情（包括依赖关系）
     TaskResponse getTaskById(Long userId, Long taskId);
 
     // 创建任务
@@ -29,4 +29,10 @@ public interface TaskService {
 
     // 更新任务
     TaskResponse updateTask(Long userId, Long taskId, TaskUpdateRequest request);
+
+    // 新增任务依赖关系
+    void addTaskDependency(Long userId, Long taskId, Long dependsOnTaskId);
+
+    // 删除任务依赖关系
+    void deleteTaskDependency(Long userId, Long taskId, Long dependsOnTaskId);
 }
