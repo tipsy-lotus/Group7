@@ -373,4 +373,47 @@ public class TeamServiceImpl implements TeamService {
 
         log.info("成员主动离开团队成功: teamId={}, memberId={}", teamId, userId);
     }
+
+    /**
+     * Owner 解散团队
+     * 
+     * 步骤：
+     * 1. 参数校验
+     * 2. 检查团队是否存在且状态为ACTIVE
+     * 3. 检查当前用户是否是团队Owner
+     * 4. 检查不能重复解散
+     * 5. 将团队状态标记为DISBANDED，设置disbandedAt
+     * 6. 历史数据保留（不删除）
+     */
+    @Override
+    @Transactional
+    public void dissolveTeam(Long teamId, Long userId) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("当前用户ID不合法");
+        }
+
+        // 2. 检查团队是否存在且状态为ACTIVE
+        Team team = teamRepository.findByIdAndStatus(teamId, com.backend.entity.Team.TeamStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("团队不存在或已被解散"));
+
+        // 3. 检查当前用户是否是团队Owner
+        if (!userId.equals(team.getOwnerId())) {
+            throw new ForbiddenException("只有团队Owner可以解散团队");
+        }
+
+        // 4. 将团队状态标记为DISBANDED，设置disbandedAt为当前时间
+        team.setStatus(com.backend.entity.Team.TeamStatus.DISBANDED);
+        team.setDisbandedAt(LocalDateTime.now());
+        teamRepository.save(team);
+        log.info("团队已解散: teamId={}, disbandedAt={}, ownerId={}", teamId, team.getDisbandedAt(), userId);
+
+        // 5. 历史数据保留（不删除成员关系、任务、依赖关系等）
+        // 当成员尝试访问解散团队时，权限检查会通过 existsByIdAndStatus(ACTIVE) 失败，从而拦截访问
+
+        log.info("解散团队成功: teamId={}, userId={}", teamId, userId);
+    }
 }

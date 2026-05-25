@@ -168,4 +168,21 @@ public class TeamController {
                                 .status(HttpStatus.OK)
                                 .body(Result.success("已成功离开团队", null));
         }
+
+        /**
+         * Owner 解散团队
+         */
+        @PostMapping("/{teamId}/dissolve")
+        public ResponseEntity<Result<Void>> dissolveTeam(
+                        @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
+                        HttpServletRequest httpRequest) {
+
+                Long userId = (Long) httpRequest.getAttribute("userId");
+
+                teamService.dissolveTeam(teamId, userId);
+
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("团队已解散", null));
+        }
 }

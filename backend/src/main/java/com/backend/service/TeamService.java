@@ -48,4 +48,11 @@ public interface TeamService {
      * 成员主动离开团队
      */
     void leaveTeam(Long teamId, Long userId);
+
+    /**
+     * Owner 解散团队
+     * 
+     * 解散后团队状态变为 DISBANDED，成员无法继续访问该团队
+     */
+    void dissolveTeam(Long teamId, Long userId);
 }
