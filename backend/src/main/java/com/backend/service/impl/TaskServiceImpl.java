@@ -209,9 +209,8 @@ public class TaskServiceImpl implements TaskService {
                     throw new BadRequestException("任务只能分配给当前团队成员");
                 }
                 applyTaskUpdate(task, request);
-                if (request.getAssigneeId() != null) {
-                    task.setAssigneeId(request.getAssigneeId());
-                }
+                // 允许设置 assigneeId 为 null（未分配状态）或有效值
+                task.setAssigneeId(request.getAssigneeId());
             }
         }
         return new TaskResponse(taskRepository.save(task));
