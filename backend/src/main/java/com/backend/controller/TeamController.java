@@ -40,115 +40,132 @@ import lombok.RequiredArgsConstructor;
 @Validated
 public class TeamController {
 
-    private final TeamService teamService;
-    private final UserRepository userRepository;
+        private final TeamService teamService;
+        private final UserRepository userRepository;
 
-    /**
-     * 创建团队
-     */
-    @PostMapping
-    public ResponseEntity<Result<TeamResponse>> createTeam(
-            @Valid @RequestBody CreateTeamRequest request,
-            HttpServletRequest httpRequest) {
+        /**
+         * 创建团队
+         */
+        @PostMapping
+        public ResponseEntity<Result<TeamResponse>> createTeam(
+                        @Valid @RequestBody CreateTeamRequest request,
+                        HttpServletRequest httpRequest) {
 
-        Long userId = (Long) httpRequest.getAttribute("userId");
+                Long userId = (Long) httpRequest.getAttribute("userId");
 
-        TeamResponse teamResponse = teamService.createTeam(
-                userId,
-                request.getName(),
-                request.getDescription());
+                TeamResponse teamResponse = teamService.createTeam(
+                                userId,
+                                request.getName(),
+                                request.getDescription());
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(Result.success("创建团队成功", teamResponse));
-    }
+                return ResponseEntity
+                                .status(HttpStatus.CREATED)
+                                .body(Result.success("创建团队成功", teamResponse));
+        }
 
-    /**
-     * 查看我加入的所有团队
-     */
-    @GetMapping("/my")
-    public ResponseEntity<Result<List<MyTeamResponse>>> getMyTeams(HttpServletRequest httpRequest) {
-        Long userId = (Long) httpRequest.getAttribute("userId");
+        /**
+         * 查看我加入的所有团队
+         */
+        @GetMapping("/my")
+        public ResponseEntity<Result<List<MyTeamResponse>>> getMyTeams(HttpServletRequest httpRequest) {
+                Long userId = (Long) httpRequest.getAttribute("userId");
 
-        List<MyTeamResponse> myTeams = teamService.getMyTeams(userId);
+                List<MyTeamResponse> myTeams = teamService.getMyTeams(userId);
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(Result.success("查询成功", myTeams));
-    }
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("查询成功", myTeams));
+        }
 
-    /**
-     * 查看团队成员列表
-     */
-    @GetMapping("/{teamId}/members")
-    public ResponseEntity<Result<List<TeamMemberResponse>>> getTeamMembers(
-            @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
-            HttpServletRequest httpRequest) {
+        /**
+         * 查看团队成员列表
+         */
+        @GetMapping("/{teamId}/members")
+        public ResponseEntity<Result<List<TeamMemberResponse>>> getTeamMembers(
+                        @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
+                        HttpServletRequest httpRequest) {
 
-        Long userId = (Long) httpRequest.getAttribute("userId");
+                Long userId = (Long) httpRequest.getAttribute("userId");
 
-        List<TeamMemberResponse> members = teamService.getTeamMembers(teamId, userId);
+                List<TeamMemberResponse> members = teamService.getTeamMembers(teamId, userId);
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(Result.success("success", members));
-    }
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("success", members));
+        }
 
-    /**
-     * 添加团队成员
-     */
-    @PostMapping("/{teamId}/members")
-    public ResponseEntity<Result<Void>> addTeamMember(
-            @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
-            @Valid @RequestBody AddTeamMemberRequest request,
-            HttpServletRequest httpRequest) {
+        /**
+         * 添加团队成员
+         */
+        @PostMapping("/{teamId}/members")
+        public ResponseEntity<Result<Void>> addTeamMember(
+                        @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
+                        @Valid @RequestBody AddTeamMemberRequest request,
+                        HttpServletRequest httpRequest) {
 
-        Long userId = (Long) httpRequest.getAttribute("userId");
+                Long userId = (Long) httpRequest.getAttribute("userId");
 
-        User member = userRepository.findByUsername(request.getUsername())
-                .orElseThrow(() -> new NotFoundException("用户不存在"));
+                User member = userRepository.findByUsername(request.getUsername())
+                                .orElseThrow(() -> new NotFoundException("用户不存在"));
 
-        teamService.addTeamMember(teamId, userId, member.getId());
+                teamService.addTeamMember(teamId, userId, member.getId());
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(Result.success("添加成员成功", null));
-    }
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("添加成员成功", null));
+        }
 
-    /**
-     * 修改团队成员角色
-     */
-    @PutMapping("/{teamId}/members/{userId}/role")
-    public ResponseEntity<Result<Void>> updateMemberRole(
-            @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
-            @PathVariable @Min(value = 1, message = "用户ID必须大于0") Long userId,
-            @Valid @RequestBody UpdateTeamMemberRoleRequest request,
-            HttpServletRequest httpRequest) {
+        /**
+         * 修改团队成员角色
+         */
+        @PutMapping("/{teamId}/members/{userId}/role")
+        public ResponseEntity<Result<Void>> updateMemberRole(
+                        @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
+                        @PathVariable @Min(value = 1, message = "用户ID必须大于0") Long userId,
+                        @Valid @RequestBody UpdateTeamMemberRoleRequest request,
+                        HttpServletRequest httpRequest) {
 
-        Long operatorId = (Long) httpRequest.getAttribute("userId");
+                Long operatorId = (Long) httpRequest.getAttribute("userId");
 
-        teamService.updateMemberRole(teamId, operatorId, userId, request.getRole());
+                teamService.updateMemberRole(teamId, operatorId, userId, request.getRole());
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(Result.success("角色修改成功", null));
-    }
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("角色修改成功", null));
+        }
 
-    /**
-     * 删除团队成员
-     */
-    @DeleteMapping("/{teamId}/members/{userId}")
-    public ResponseEntity<Result<Void>> deleteMember(
-            @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
-            @PathVariable @Min(value = 1, message = "用户ID必须大于0") Long userId,
-            HttpServletRequest httpRequest) {
+        /**
+         * 删除团队成员
+         */
+        @DeleteMapping("/{teamId}/members/{userId}")
+        public ResponseEntity<Result<Void>> deleteMember(
+                        @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
+                        @PathVariable @Min(value = 1, message = "用户ID必须大于0") Long userId,
+                        HttpServletRequest httpRequest) {
 
-        Long operatorId = (Long) httpRequest.getAttribute("userId");
+                Long operatorId = (Long) httpRequest.getAttribute("userId");
 
-        teamService.deleteMember(teamId, operatorId, userId);
+                teamService.deleteMember(teamId, operatorId, userId);
 
-        return ResponseEntity
-                .status(HttpStatus.OK)
-                .body(Result.success("成员删除成功", null));
-    }
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("成员删除成功", null));
+        }
+
+        /**
+         * 成员主动离开团队
+         */
+        @PostMapping("/{teamId}/leave")
+        public ResponseEntity<Result<Void>> leaveTeam(
+                        @PathVariable @Min(value = 1, message = "团队ID必须大于0") Long teamId,
+                        HttpServletRequest httpRequest) {
+
+                Long userId = (Long) httpRequest.getAttribute("userId");
+
+                teamService.leaveTeam(teamId, userId);
+
+                return ResponseEntity
+                                .status(HttpStatus.OK)
+                                .body(Result.success("已成功离开团队", null));
+        }
 }

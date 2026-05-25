@@ -319,4 +319,48 @@ public class TeamServiceImpl implements TeamService {
 
         log.info("移除团队成员成功: teamId={}, memberId={}, operatorId={}", teamId, memberId, userId);
     }
+
+    /**
+     * 成员主动离开团队
+     *
+     * Owner 不允许直接离开，只能先解散团队。
+     */
+    @Override
+    @Transactional
+    public void leaveTeam(Long teamId, Long userId) {
+        // 1. 参数校验
+        if (teamId == null || teamId <= 0) {
+            throw new BadRequestException("团队ID不合法");
+        }
+        if (userId == null || userId <= 0) {
+            throw new BadRequestException("当前用户ID不合法");
+        }
+
+        // 2. 检查团队是否存在
+        if (!teamRepository.existsById(teamId)) {
+            throw new NotFoundException("团队不存在");
+        }
+
+        // 3. 查找当前用户的有效成员关系
+        TeamMember currentMember = teamMemberRepository
+                .findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("您不是该团队的有效成员"));
+
+        // 4. Owner 不允许直接离开
+        if (currentMember.getRole() == Role.OWNER) {
+            throw new BadRequestException("Owner不能直接离开团队，请先解散团队");
+        }
+
+        // 5. 标记为 LEFT，记录离开时间
+        currentMember.setStatus(MemberStatus.LEFT);
+        currentMember.setLeftAt(LocalDateTime.now());
+        teamMemberRepository.save(currentMember);
+        log.info("成员状态已标记为LEFT: teamId={}, memberId={}", teamId, userId);
+
+        // 6. 清理该成员在团队中的未完成任务（设为未分配）
+        int unassignedCount = taskRepository.unassignUnfinishedTasks(teamId, userId);
+        log.info("清理未完成任务: teamId={}, memberId={}, unassignedCount={}", teamId, userId, unassignedCount);
+
+        log.info("成员主动离开团队成功: teamId={}, memberId={}", teamId, userId);
+    }
 }
