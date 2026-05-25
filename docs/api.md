@@ -299,7 +299,7 @@
     | status | string | 新状态（`TODO`、`DOING`、`DONE`） |
     | priority | string | 新优先级（`LOW`、`MEDIUM`、`HIGH`） |
     | deadline | datetime | 新截止时间 |
-    | assigneeId	| long |	新分配对象（仅团队任务且 Admin/Owner 可用）|
+    | assigneeId	| long or null |	新分配对象。仅团队任务且 Admin/Owner 可用；可设为 null 表示未分配（无负责人）|
 - **响应数据**：
   - 成功：
     ```json
@@ -622,6 +622,10 @@
   - `teamId`：团队 ID
   - `userId`：要删除的成员用户 ID
 - **请求参数**：无
+- **规则说明**：
+  - 删除成员后，该成员被分配的未完成团队任务会自动变为未分配状态（`assigneeId = null`）
+  - 已完成任务保留历史负责人
+  - 成员删除后，其历史成员记录会保留，用于支持权限失效判定与历史数据追踪
 - **响应数据**：
   - 删除成功时返回 `null`
 - **成功响应**：

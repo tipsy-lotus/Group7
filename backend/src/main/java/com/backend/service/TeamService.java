@@ -2,12 +2,12 @@ package com.backend.service;
 
 import java.util.List;
 
+import org.springframework.lang.Nullable;
+
 import com.backend.dto.MyTeamResponse;
 import com.backend.dto.TeamMemberResponse;
 import com.backend.dto.TeamResponse;
 import com.backend.entity.TeamMember.Role;
-
-import org.springframework.lang.Nullable;
 
 /**
  * 团队管理业务接口
@@ -43,4 +43,16 @@ public interface TeamService {
      * 删除团队成员
      */
     void deleteMember(Long teamId, Long userId, Long memberId);
+
+    /**
+     * 成员主动离开团队
+     */
+    void leaveTeam(Long teamId, Long userId);
+
+    /**
+     * Owner 解散团队
+     * 
+     * 解散后团队状态变为 DISBANDED，成员无法继续访问该团队
+     */
+    void dissolveTeam(Long teamId, Long userId);
 }

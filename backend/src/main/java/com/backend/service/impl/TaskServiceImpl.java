@@ -21,11 +21,14 @@ import com.backend.dto.TaskUpdateRequest;
 import com.backend.entity.Task;
 import com.backend.entity.Task.TaskPriority;
 import com.backend.entity.Task.TaskStatus;
+import com.backend.entity.TaskDependency;
 import com.backend.entity.TeamMember;
+import com.backend.entity.TeamMember.MemberStatus;
 import com.backend.entity.TeamMember.Role;
 import com.backend.exception.BadRequestException;
 import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
+import com.backend.repository.TaskDependencyRepository;
 import com.backend.repository.TaskRepository;
 import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
@@ -41,22 +44,23 @@ public class TaskServiceImpl implements TaskService {
 
     private static final int MAX_PAGE_SIZE = 50;
     private static final List<String> ALLOWED_SORT_FIELDS = List.of(
-        "createdAt", "deadline", "updatedAt");
+            "createdAt", "deadline", "updatedAt");
 
     private final TaskRepository taskRepository;
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final TaskDependencyRepository taskDependencyRepository;
 
     /**
      * 查看任务列表（支持状态、优先级筛选，多字段排序）
      *
-     * @param userId  用户ID
-     * @param page    页码（从1开始，<=0时默认1）
-     * @param size    每页条数（<=0时默认10，>50时默认50）
-     * @param status  任务状态筛选（可选值TODO/DOING/DONE，不传则不筛选）
+     * @param userId   用户ID
+     * @param page     页码（从1开始，<=0时默认1）
+     * @param size     每页条数（<=0时默认10，>50时默认50）
+     * @param status   任务状态筛选（可选值TODO/DOING/DONE，不传则不筛选）
      * @param priority 任务优先级筛选（可选值：LOW/MEDIUM/HIGH，不传则不筛选）
-     * @param sort    排序参数（格式：字段名,方向，如"deadline,asc"；默认"createdAt,desc"）
-     * @param teamId  团队ID（可选）
+     * @param sort     排序参数（格式：字段名,方向，如"deadline,asc"；默认"createdAt,desc"）
+     * @param teamId   团队ID（可选）
      * @return 分页任务响应对象，包含当前页任务列表、总页数、总条数等
      */
     @Override
@@ -71,8 +75,8 @@ public class TaskServiceImpl implements TaskService {
         Pageable pageable = buildPageable(page, size, sort);
         // 如果teamId为null，则查询个人任务和分配给用户的团队任务；否则查询指定团队的任务
         Specification<Task> spec = (teamId == null)
-                ? myTasksSpec(userId, status, priority)     
-                : teamTasksSpec(userId, teamId, status, priority);  
+                ? myTasksSpec(userId, status, priority)
+                : teamTasksSpec(userId, teamId, status, priority);
         Page<Task> taskPage = taskRepository.findAll(spec, pageable);
         return new TaskPageResponse(taskPage,
                 taskPage.getContent().stream().map(TaskResponse::new).toList());
@@ -81,8 +85,8 @@ public class TaskServiceImpl implements TaskService {
     /**
      * 查看单个任务详情
      *
-     * @param userId  用户ID（用于校验任务归属权，必传）
-     * @param taskId  任务ID（必传）
+     * @param userId 用户ID（用于校验任务归属权，必传）
+     * @param taskId 任务ID（必传）
      * @return 任务详情响应对象，包含任务所有字段信息
      */
     @Override
@@ -130,12 +134,12 @@ public class TaskServiceImpl implements TaskService {
 
         return new TaskResponse(taskRepository.save(task));
     }
-    
+
     /**
      * 删除任务
      *
-     * @param userId  用户ID（必传）
-     * @param taskId  任务ID（必传）
+     * @param userId 用户ID（必传）
+     * @param taskId 任务ID（必传）
      */
     @Override
     @Transactional
@@ -148,6 +152,13 @@ public class TaskServiceImpl implements TaskService {
         } else {
             ensureAdminOrOwner(task.getTeamId(), userId);
         }
+        // 清理相关的依赖关系
+        List<TaskDependency> dependencies = taskDependencyRepository.findByTaskId(taskId);
+        taskDependencyRepository.deleteAll(dependencies);
+
+        List<TaskDependency> dependents = taskDependencyRepository.findByDependsOnTaskId(taskId);
+        taskDependencyRepository.deleteAll(dependents);
+
         taskRepository.delete(task);
     }
 
@@ -198,15 +209,14 @@ public class TaskServiceImpl implements TaskService {
                     throw new BadRequestException("任务只能分配给当前团队成员");
                 }
                 applyTaskUpdate(task, request);
-                if (request.getAssigneeId() != null) {
-                    task.setAssigneeId(request.getAssigneeId());
-                }
+                // 允许设置 assigneeId 为 null（未分配状态）或有效值
+                task.setAssigneeId(request.getAssigneeId());
             }
         }
         return new TaskResponse(taskRepository.save(task));
     }
 
-    // 私有辅助方法 
+    // 私有辅助方法
 
     // 查询个人任务和分配给用户的团队任务
     private Specification<Task> myTasksSpec(
@@ -215,8 +225,7 @@ public class TaskServiceImpl implements TaskService {
             @Nullable String priority) {
         Specification<Task> spec = (root, query, builder) -> builder.or(
                 builder.and(builder.equal(root.get("userId"), userId), builder.isNull(root.get("teamId"))),
-                builder.and(builder.equal(root.get("assigneeId"), userId), builder.isNotNull(root.get("teamId")))
-        );
+                builder.and(builder.equal(root.get("assigneeId"), userId), builder.isNotNull(root.get("teamId"))));
         return statusPriorityFilters(spec, status, priority);
     }
 
@@ -226,7 +235,7 @@ public class TaskServiceImpl implements TaskService {
             @NotNull Long teamId,
             @Nullable String status,
             @Nullable String priority) {
-        checkTeamPermission(teamId, userId);  // 权限校验
+        checkTeamPermission(teamId, userId); // 权限校验
         Specification<Task> spec = (root, query, builder) -> builder.equal(root.get("teamId"), teamId);
         return statusPriorityFilters(spec, status, priority);
     }
@@ -255,14 +264,14 @@ public class TaskServiceImpl implements TaskService {
         }
         return spec;
     }
-    
+
     // 团队权限校验
     private TeamMember checkTeamPermission(@NotNull Long teamId, @NotNull Long userId) {
         if (!teamRepository.existsById(teamId)) {
             throw new NotFoundException("团队不存在");
         }
-        return teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
-                .orElseThrow(() -> new ForbiddenException("非团队成员无法访问团队任务"));
+        return teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new ForbiddenException("您不是该团队的有效成员，无法访问团队任务"));
     }
 
     private Pageable buildPageable(int page, int size, @Nullable String sort) {
@@ -299,7 +308,7 @@ public class TaskServiceImpl implements TaskService {
             checkTeamPermission(task.getTeamId(), userId);
         }
     }
-    
+
     private void validateDeadline(@NotNull LocalDateTime deadline) {
         if (deadline.isBefore(LocalDateTime.now())) {
             throw new BadRequestException("截止时间不能为过去的时间");
@@ -334,7 +343,7 @@ public class TaskServiceImpl implements TaskService {
     }
 
     private boolean isTeamMember(@NotNull Long teamId, @NotNull Long userId) {
-        return teamMemberRepository.existsByTeamIdAndUserId(teamId, userId);
+        return teamMemberRepository.existsByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE);
     }
 
 }
