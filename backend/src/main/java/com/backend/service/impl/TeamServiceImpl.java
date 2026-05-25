@@ -97,6 +97,8 @@ public class TeamServiceImpl implements TeamService {
 
     /**
      * 查询我加入的所有团队
+     * 
+     * 仅返回当前成员关系状态为ACTIVE且团队状态为ACTIVE的团队
      */
     @Override
     public List<MyTeamResponse> getMyTeams(Long userId) {
@@ -110,24 +112,31 @@ public class TeamServiceImpl implements TeamService {
             throw new NotFoundException("用户不存在");
         }
 
-        // 3. 查询用户加入的所有团队
-        List<TeamMember> teamMembers = teamMemberRepository.findByUserId(userId);
+        // 3. 查询用户加入的ACTIVE成员关系
+        List<TeamMember> teamMembers = teamMemberRepository.findByUserIdAndStatus(userId, MemberStatus.ACTIVE);
 
-        // 4. 转换为MyTeamResponse
+        // 4. 转换为MyTeamResponse，仅包含ACTIVE团队
         List<MyTeamResponse> myTeams = teamMembers.stream()
                 .map(member -> {
                     Team team = teamRepository.findById(member.getTeamId())
                             .orElseThrow(() -> new NotFoundException("团队不存在"));
-                    return new MyTeamResponse(team.getId(), team.getName(), member.getRole());
+                    // 仅返回ACTIVE状态的团队
+                    if (team.getStatus() == com.backend.entity.Team.TeamStatus.ACTIVE) {
+                        return new MyTeamResponse(team.getId(), team.getName(), member.getRole());
+                    }
+                    return null;
                 })
+                .filter(response -> response != null)
                 .collect(Collectors.toList());
 
-        log.info("查询用户的团队列表成功: userId={}, teamCount={}", userId, myTeams.size());
+        log.info("查询用户的有效团队列表成功: userId={}, teamCount={}", userId, myTeams.size());
         return myTeams;
     }
 
     /**
      * 查看团队成员列表
+     * 
+     * 要求当前用户是该团队的ACTIVE成员
      */
     @Override
     public List<TeamMemberResponse> getTeamMembers(Long teamId, Long userId) {
@@ -144,12 +153,12 @@ public class TeamServiceImpl implements TeamService {
             throw new NotFoundException("团队不存在");
         }
 
-        // 3. 检查用户是否是团队成员（权限检查）
-        TeamMember userMember = teamMemberRepository.findByTeamIdAndUserId(teamId, userId)
-                .orElseThrow(() -> new ForbiddenException("您不是该团队的成员"));
+        // 3. 检查用户是否是团队的ACTIVE成员（权限检查）
+        TeamMember userMember = teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new ForbiddenException("您不是该团队的有效成员"));
 
-        // 4. 查询团队的所有成员
-        List<TeamMember> teamMembers = teamMemberRepository.findByTeamId(teamId);
+        // 4. 查询团队的所有ACTIVE成员
+        List<TeamMember> teamMembers = teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE);
 
         // 5. 转换为TeamMemberResponse（获取用户信息）
         List<TeamMemberResponse> memberResponses = teamMembers.stream()
@@ -181,9 +190,9 @@ public class TeamServiceImpl implements TeamService {
             throw new BadRequestException("成员用户ID不合法");
         }
 
-        // 2. 检查团队是否存在
-        if (!teamRepository.existsById(teamId)) {
-            throw new NotFoundException("团队不存在");
+        // 2. 检查团队是否存在且状态为ACTIVE
+        if (!teamRepository.existsByIdAndStatus(teamId, com.backend.entity.Team.TeamStatus.ACTIVE)) {
+            throw new NotFoundException("团队不存在或已被解散");
         }
 
         // 3. 检查当前用户是否是Owner（权限检查）
@@ -194,8 +203,8 @@ public class TeamServiceImpl implements TeamService {
             throw new NotFoundException("用户不存在");
         }
 
-        // 5. 检查用户是否已是团队成员（不重复添加）
-        if (teamMemberRepository.existsByTeamIdAndUserId(teamId, memberUserId)) {
+        // 5. 检查用户是否已是团队的有效成员（不重复添加）
+        if (teamMemberRepository.existsByTeamIdAndUserIdAndStatus(teamId, memberUserId, MemberStatus.ACTIVE)) {
             throw new ConflictException("用户已是团队成员");
         }
 
@@ -226,17 +235,18 @@ public class TeamServiceImpl implements TeamService {
             throw new BadRequestException("新角色不能为空");
         }
 
-        // 2. 检查团队是否存在
-        if (!teamRepository.existsById(teamId)) {
-            throw new NotFoundException("团队不存在");
+        // 2. 检查团队是否存在且状态为ACTIVE
+        if (!teamRepository.existsByIdAndStatus(teamId, com.backend.entity.Team.TeamStatus.ACTIVE)) {
+            throw new NotFoundException("团队不存在或已被解散");
         }
 
-        // 3. 检查当前用户是否是Owner（权限检查）
-        permissionChecker.checkTeamOwner(teamId, userId);
+        // 3. 检查当前用户是否是有效的Owner（权限检查）
+        permissionChecker.checkActiveTeamOwner(teamId, userId);
 
-        // 4. 检查目标用户是否是团队成员
-        TeamMember targetMember = teamMemberRepository.findByTeamIdAndUserId(teamId, memberId)
-                .orElseThrow(() -> new NotFoundException("用户不是团队成员"));
+        // 4. 检查目标用户是否是团队的有效成员
+        TeamMember targetMember = teamMemberRepository
+                .findByTeamIdAndUserIdAndStatus(teamId, memberId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("用户不是团队的有效成员"));
 
         // 5. 检查不能修改Owner的角色
         if (targetMember.getRole() == Role.OWNER) {
@@ -284,13 +294,13 @@ public class TeamServiceImpl implements TeamService {
             throw new BadRequestException("成员用户ID不合法");
         }
 
-        // 2. 检查团队是否存在
-        if (!teamRepository.existsById(teamId)) {
-            throw new NotFoundException("团队不存在");
+        // 2. 检查团队是否存在且状态为ACTIVE
+        if (!teamRepository.existsByIdAndStatus(teamId, com.backend.entity.Team.TeamStatus.ACTIVE)) {
+            throw new NotFoundException("团队不存在或已被解散");
         }
 
-        // 3. 检查当前用户是否是Owner（权限检查）
-        permissionChecker.checkTeamOwner(teamId, userId);
+        // 3. 检查当前用户是否是有效的Owner（权限检查）
+        permissionChecker.checkActiveTeamOwner(teamId, userId);
 
         // 4. 检查目标成员是否是团队成员且状态为ACTIVE
         TeamMember targetMember = teamMemberRepository
@@ -336,9 +346,9 @@ public class TeamServiceImpl implements TeamService {
             throw new BadRequestException("当前用户ID不合法");
         }
 
-        // 2. 检查团队是否存在
-        if (!teamRepository.existsById(teamId)) {
-            throw new NotFoundException("团队不存在");
+        // 2. 检查团队是否存在且状态为ACTIVE
+        if (!teamRepository.existsByIdAndStatus(teamId, com.backend.entity.Team.TeamStatus.ACTIVE)) {
+            throw new NotFoundException("团队不存在或已被解散");
         }
 
         // 3. 查找当前用户的有效成员关系
