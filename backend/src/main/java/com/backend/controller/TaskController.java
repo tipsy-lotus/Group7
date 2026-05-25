@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.backend.common.Result;
+import com.backend.dto.AddTaskDependencyRequest;
 import com.backend.dto.TaskCreateRequest;
 import com.backend.dto.TaskPageResponse;
 import com.backend.dto.TaskResponse;
@@ -121,4 +122,21 @@ public class TaskController {
         TaskResponse updatedTask = taskService.updateTask(userId, id, request);
         return Result.success("更新成功", updatedTask);
     }
+
+    /**
+     * 为指定任务新增前置依赖。
+     * @param userId 当前用户ID（通过JWT拦截器注入）
+     * @param id 任务ID
+     * @param request 前置依赖添加请求体
+     * @return 操作结果
+     */
+    @PostMapping("/{id}/dependencies")
+    public Result<Void> addTaskDependency(
+            @RequestAttribute("userId") Long userId,
+            @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id,
+            @Valid @RequestBody AddTaskDependencyRequest request) {
+        taskService.addTaskDependency(userId, id, request.getDependsOnTaskId());
+        return Result.success("依赖关系添加成功", null);
+    }
+
 }

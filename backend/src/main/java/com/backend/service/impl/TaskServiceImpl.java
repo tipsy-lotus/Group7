@@ -241,6 +241,33 @@ public class TaskServiceImpl implements TaskService {
                 taskDependencyRepository.existsUnfinishedPredecessor(savedTask.getId()));
     }
 
+    /**
+     * 添加任务依赖
+     * 
+     * @param userId 当前用户ID（必传）
+     * @param taskId 任务ID（必传）
+     * @param dependsOnTaskId 前置任务ID（必传）
+     */
+    @Override
+    @Transactional
+    public void addTaskDependency(
+            @NotNull Long userId,
+            @NotNull Long taskId,
+            @NotNull Long dependsOnTaskId) {
+        Task task = findTask(taskId);
+        Task predecessor = findTask(dependsOnTaskId);
+        checkDependencyWritePermission(userId, task);
+        validateDependencyScope(userId, task, predecessor);
+
+        if (taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)) {
+            throw new ConflictException("依赖关系已存在");
+        }
+        if (wouldCreateCycle(taskId, dependsOnTaskId)) {
+            throw new BadRequestException("依赖关系不能形成循环");
+        }
+
+        taskDependencyRepository.save(new TaskDependency(taskId, dependsOnTaskId));
+    }
 
     // 私有辅助方法 
 
@@ -380,6 +407,52 @@ public class TaskServiceImpl implements TaskService {
             throw new BadRequestException("当前任务存在未完成前置任务，不能标记为DONE");
         }
         task.setStatus(targetStatus);
+    }
+
+    private void checkDependencyWritePermission(@NotNull Long userId, @NotNull Task task) {
+        if (task.getTeamId() == null) {
+            if (!userId.equals(task.getUserId())) {
+                throw new ForbiddenException("无权执行该操作");
+            }
+        } else {
+            ensureAdminOrOwner(task.getTeamId(), userId);
+        }
+    }
+
+    private void validateDependencyScope(@NotNull Long userId, @NotNull Task task, @NotNull Task predecessor) {
+        if (task.getId().equals(predecessor.getId())) {
+            throw new BadRequestException("任务不能依赖自身");
+        }
+        if (task.getTeamId() == null) {
+            if (predecessor.getTeamId() != null || !userId.equals(task.getUserId())
+                    || !userId.equals(predecessor.getUserId())) {
+                throw new BadRequestException("个人任务只能依赖当前用户自己的其他个人任务");
+            }
+            return;
+        }
+        if (predecessor.getTeamId() == null || !task.getTeamId().equals(predecessor.getTeamId())) {
+            throw new BadRequestException("团队任务只能依赖同一团队中的其他任务");
+        }
+    }
+
+    private boolean wouldCreateCycle(@NotNull Long taskId, @NotNull Long dependsOnTaskId) {
+        ArrayDeque<Long> stack = new ArrayDeque<>();
+        Set<Long> visited = new HashSet<>();
+        stack.push(dependsOnTaskId);
+
+        while (!stack.isEmpty()) {
+            Long currentTaskId = stack.pop();
+            if (currentTaskId.equals(taskId)) {
+                return true;
+            }
+            if (!visited.add(currentTaskId)) {
+                continue;
+            }
+            taskDependencyRepository.findByTaskId(currentTaskId).stream()
+                    .map(TaskDependency::getDependsOnTaskId)
+                    .forEach(stack::push);
+        }
+        return false;
     }
 
     private TaskDependencyListResponse buildDependencyList(@NotNull Task task) {
