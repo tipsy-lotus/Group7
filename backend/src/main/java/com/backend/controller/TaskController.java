@@ -139,4 +139,20 @@ public class TaskController {
         return Result.success("依赖关系添加成功", null);
     }
 
+    /**
+     * 删除指定任务的前置依赖。
+     * @param userId 当前用户ID（通过JWT拦截器注入）
+     * @param id 任务ID
+     * @param dependsOnTaskId 前置任务ID
+     * @return 操作结果
+     */
+    @DeleteMapping("/{id}/dependencies/{dependsOnTaskId}")
+    public Result<Void> deleteTaskDependency(
+            @RequestAttribute("userId") Long userId,
+            @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id,
+            @PathVariable @Min(value = 1, message = "前置任务ID必须大于0") Long dependsOnTaskId) {
+        taskService.deleteTaskDependency(userId, id, dependsOnTaskId);
+        return Result.success("依赖关系删除成功", null);
+    }
+
 }

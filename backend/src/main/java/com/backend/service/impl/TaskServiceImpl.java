@@ -269,6 +269,29 @@ public class TaskServiceImpl implements TaskService {
         taskDependencyRepository.save(new TaskDependency(taskId, dependsOnTaskId));
     }
 
+    /**
+     * 删除任务依赖
+     * 
+     * @param userId 当前用户ID（必传）
+     * @param taskId 任务ID（必传）
+     * @param dependsOnTaskId 前置任务ID（必传）
+     */
+    @Override
+    @Transactional
+    public void deleteTaskDependency(
+            @NotNull Long userId,
+            @NotNull Long taskId,
+            @NotNull Long dependsOnTaskId) {
+        Task task = findTask(taskId);
+        findTask(dependsOnTaskId);
+        checkDependencyWritePermission(userId, task);
+
+        if (!taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)) {
+            throw new NotFoundException("依赖关系不存在");
+        }
+        taskDependencyRepository.deleteByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId);
+    }
+
     // 私有辅助方法 
 
     // 查询个人任务和分配给用户的团队任务

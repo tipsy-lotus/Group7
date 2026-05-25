@@ -32,4 +32,7 @@ public interface TaskService {
 
     // 新增任务依赖关系
     void addTaskDependency(Long userId, Long taskId, Long dependsOnTaskId);
+
+    // 删除任务依赖关系
+    void deleteTaskDependency(Long userId, Long taskId, Long dependsOnTaskId);
 }
