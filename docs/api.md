@@ -206,7 +206,24 @@
         "teamId": 1,
         "assigneeId": 3,
         "createdAt": "2026-03-27 10:00:00",
-        "updatedAt": "2026-03-27 10:00:00"
+        "updatedAt": "2026-03-27 10:00:00",
+        "predecessors": [
+          {
+            "taskId": 2,
+            "title": "完成接口设计",
+            "status": "DONE",
+            "teamId": 1
+          }
+        ],
+        "successors": [
+          {
+            "taskId": 5,
+            "title": "完成前端联调",
+            "status": "TODO",
+            "teamId": 1
+          }
+        ],
+        "blockedByUnfinishedDependencies": false
       }
     }
     ```
@@ -671,80 +688,9 @@
 
 ### 4. 任务依赖管理
 
-#### 4.1 查看任务依赖关系
-- **请求路径**：`/tasks/{taskId}/dependencies`
-- **请求方式**：`GET`
-- **认证**：需要
-- **权限要求**：
-  - 个人任务：只有任务创建者可查看
-  - 团队任务：团队成员均可查看
-- **路径参数**：
-  - `taskId`：任务 ID
-- **请求参数**：无
-- **响应数据**：
-  - `predecessors`：当前任务依赖的前置任务列表
-  - `successors`：依赖当前任务的后继任务列表
-  - 列表中每个任务项包括：
-    - `taskId`：任务 ID
-    - `title`：任务标题
-    - `status`：任务状态
-    - `teamId`：所属团队 ID，个人任务为 `null`
-- **成功响应**：
-  ```json
-  {
-    "code": 0,
-    "message": "success",
-    "data": {
-      "predecessors": [
-        {
-          "taskId": 2,
-          "title": "完成接口设计",
-          "status": "DONE",
-          "teamId": null
-        }
-      ],
-      "successors": [
-        {
-          "taskId": 5,
-          "title": "完成前端联调",
-          "status": "TODO",
-          "teamId": 1
-        }
-      ]
-    }
-  }
-  ```
-- **失败响应示例**：
-  ```json
-  {
-    "code": 403,
-    "message": "无权访问该任务",
-    "data": null
-  }
-  ```
-  ```json
-  {
-    "code": 404,
-    "message": "任务不存在",
-    "data": null
-  }
-  ```
-  ```json
-  {
-  "code": 403,
-  "message": "当前用户已不是该团队的有效成员",
-  "data": null
-  }
-  ```
-  ```json
-  {
-  "code": 409,
-  "message": "团队已解散，无法继续操作团队任务",
-  "data": null
-  }
-  ```
+> 查看某任务的前置任务和后继任务时，直接调用 `GET /tasks/{id}` 查看任务详情；任务详情响应会包含 `predecessors` 和 `successors`。
 
-#### 4.2 新增任务依赖关系
+#### 4.1 新增任务依赖关系
 - **请求路径**：`/tasks/{taskId}/dependencies`
 - **请求方式**：`POST`
 - **认证**：需要
@@ -820,7 +766,7 @@
   }
   ```
 
-#### 4.3 删除任务依赖关系
+#### 4.2 删除任务依赖关系
 - **请求路径**：`/tasks/{taskId}/dependencies/{dependsOnTaskId}`
 - **请求方式**：`DELETE`
 - **认证**：需要
@@ -871,7 +817,7 @@
   }
   ```
 
-#### 4.4 Lab3 任务依赖规则说明
+#### 4.3 Lab3 任务依赖规则说明
 - **规则说明**：
   - 个人任务只能依赖当前用户自己的其他个人任务
   - 团队任务只能依赖同一团队中的其他任务
