@@ -1,5 +1,6 @@
 package com.backend.service.impl;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -11,12 +12,14 @@ import com.backend.dto.TeamMemberResponse;
 import com.backend.dto.TeamResponse;
 import com.backend.entity.Team;
 import com.backend.entity.TeamMember;
+import com.backend.entity.TeamMember.MemberStatus;
 import com.backend.entity.TeamMember.Role;
 import com.backend.entity.User;
 import com.backend.exception.BadRequestException;
 import com.backend.exception.ConflictException;
 import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
+import com.backend.repository.TaskRepository;
 import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
 import com.backend.repository.UserRepository;
@@ -37,6 +40,7 @@ public class TeamServiceImpl implements TeamService {
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
     private final UserRepository userRepository;
+    private final TaskRepository taskRepository;
     private final PermissionChecker permissionChecker;
 
     /**
@@ -253,6 +257,18 @@ public class TeamServiceImpl implements TeamService {
 
     /**
      * 删除团队成员
+     * 
+     * 实际操作：将成员状态标记为 REMOVED，而非删除记录
+     * 
+     * 步骤：
+     * 1. 参数校验
+     * 2. 检查团队是否存在
+     * 3. 检查当前用户是否是Owner（权限检查）
+     * 4. 检查目标成员是否是团队成员且状态为ACTIVE
+     * 5. 检查不能删除Owner
+     * 6. 检查不能删除自己
+     * 7. 将成员状态标记为REMOVED，设置leftAt
+     * 8. 清理该成员在团队中的未完成任务（设为未分配）
      */
     @Override
     @Transactional
@@ -276,23 +292,31 @@ public class TeamServiceImpl implements TeamService {
         // 3. 检查当前用户是否是Owner（权限检查）
         permissionChecker.checkTeamOwner(teamId, userId);
 
-        // 4. 检查目标成员是否是团队成员
-        TeamMember targetMember = teamMemberRepository.findByTeamIdAndUserId(teamId, memberId)
-                .orElseThrow(() -> new NotFoundException("用户不是团队成员"));
+        // 4. 检查目标成员是否是团队成员且状态为ACTIVE
+        TeamMember targetMember = teamMemberRepository
+                .findByTeamIdAndUserIdAndStatus(teamId, memberId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("用户不是该团队的有效成员"));
 
         // 5. 检查不能删除Owner
         if (targetMember.getRole() == Role.OWNER) {
-            throw new BadRequestException("不能删除团队Owner");
+            throw new BadRequestException("不能移除团队Owner");
         }
 
         // 6. 检查不能删除自己
         if (userId.equals(memberId)) {
-            throw new BadRequestException("不能删除自己");
+            throw new BadRequestException("不能移除自己");
         }
 
-        // 7. 删除成员
-        teamMemberRepository.delete(targetMember);
+        // 7. 将成员状态标记为REMOVED，设置leftAt为当前时间
+        targetMember.setStatus(MemberStatus.REMOVED);
+        targetMember.setLeftAt(LocalDateTime.now());
+        teamMemberRepository.save(targetMember);
+        log.info("成员状态已标记为REMOVED: teamId={}, memberId={}, operatorId={}", teamId, memberId, userId);
 
-        log.info("删除团队成员成功: teamId={}, memberId={}, operatorId={}", teamId, memberId, userId);
+        // 8. 清理该成员在团队中的未完成任务（设为未分配）
+        int unassignedCount = taskRepository.unassignUnfinishedTasks(teamId, memberId);
+        log.info("清理未完成任务: teamId={}, memberId={}, unassignedCount={}", teamId, memberId, unassignedCount);
+
+        log.info("移除团队成员成功: teamId={}, memberId={}, operatorId={}", teamId, memberId, userId);
     }
 }
