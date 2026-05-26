@@ -35,7 +35,7 @@
       <div class="section-title">
         <h2>成员列表</h2>
         <div class="section-actions">
-          <span v-if="canManageMembers" class="section-note">拥有者可以添加成员并调整角色</span>
+          <span v-if="canManageMembers" class="section-note">拥有者可以按用户名添加成员、调整角色或移除成员</span>
           <button class="secondary-btn" type="button" :disabled="loadingMembers" @click="loadMembers">
             {{ loadingMembers ? '刷新中...' : '刷新成员' }}
           </button>
@@ -51,6 +51,8 @@
           <input
             v-model.trim="memberForm.username"
             type="text"
+            pattern="[A-Za-z0-9_]{4,20}"
+            maxlength="20"
             placeholder="请输入完整用户名"
             :disabled="addingMember"
             required
@@ -94,13 +96,13 @@
               设为成员
             </button>
             <button
-              v-if="canDeleteMember(member)"
+              v-if="canRemoveMember(member)"
               class="danger-btn"
               type="button"
-              :disabled="isDeletingMember(member.userId)"
-              @click="deleteMember(member)"
+              :disabled="isUpdatingMember(member.userId)"
+              @click="removeMember(member)"
             >
-              删除
+              {{ isUpdatingMember(member.userId) ? '处理中...' : '移除' }}
             </button>
           </div>
         </article>
@@ -487,7 +489,7 @@ const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
 const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
 const canPromoteMember = (member: TeamMember) => canManageMembers.value && member.role === 'MEMBER';
 const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.role === 'ADMIN';
-const canDeleteMember = (member: TeamMember) =>
+const canRemoveMember = (member: TeamMember) =>
   canManageMembers.value && member.role !== 'OWNER' && member.userId !== currentUserId;
 
 const loadTeamProfile = async () => {
@@ -533,15 +535,17 @@ const loadTasks = async () => {
 const addMember = async () => {
   if (addingMember.value) return;
 
-  if (!memberForm.username) {
-    showNotice('请输入完整用户名');
+  const username = memberForm.username.trim();
+
+  if (!/^[A-Za-z0-9_]{4,20}$/.test(username)) {
+    showNotice('请输入 4-20 位用户名，仅支持字母、数字和下划线');
     return;
   }
 
   addingMember.value = true;
 
   try {
-    await teamApi.addTeamMember(teamId, { username: memberForm.username });
+    await teamApi.addTeamMember(teamId, { username });
     memberForm.username = '';
     await loadMembers();
     showNotice('成员添加成功');
@@ -552,23 +556,23 @@ const addMember = async () => {
   }
 };
 
-const deleteMember = async (member: TeamMember) => {
-  if (deletingMemberId.value !== null) return;
+const removeMember = async (member: TeamMember) => {
+  if (updatingMemberId.value !== null) return;
 
-  if (!window.confirm(`确定要从团队中删除成员 ${member.username} 吗？`)) {
+  if (!window.confirm(`确定要将 ${member.username} 移出团队吗？`)) {
     return;
   }
 
-  deletingMemberId.value = member.userId;
+  updatingMemberId.value = member.userId;
 
   try {
-    await teamApi.deleteTeamMember(teamId, member.userId);
+    await teamApi.removeTeamMember(teamId, member.userId);
     await Promise.all([loadMembers(), loadTasks()]);
-    showNotice('成员已删除');
+    showNotice('成员已移出团队');
   } catch (error) {
-    console.error('删除团队成员失败', error);
+    console.error('移除团队成员失败', error);
   } finally {
-    deletingMemberId.value = null;
+    updatingMemberId.value = null;
   }
 };
 
