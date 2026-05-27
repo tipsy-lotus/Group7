@@ -25,9 +25,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.backend.config.JwtInterceptor;
+import com.backend.dto.AddTaskDependencyRequest;
 import com.backend.dto.TaskCreateRequest;
+import com.backend.dto.TaskDependencyResponse;
 import com.backend.dto.TaskResponse;
 import com.backend.dto.TaskUpdateRequest;
+import com.backend.entity.Task.TaskStatus;
 import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
 import com.backend.service.TaskService;
@@ -73,6 +76,10 @@ class TaskControllerTest {
         TaskResponse response = new TaskResponse();
         response.setId(taskId);
         response.setTitle("Test Task");
+        response.setPredecessors(java.util.List.of(
+                new TaskDependencyResponse(99L, "Pre Task", TaskStatus.DONE, null)));
+        response.setSuccessors(java.util.List.of(
+                new TaskDependencyResponse(101L, "Next Task", TaskStatus.TODO, null)));
 
         when(taskService.getTaskById(userId, taskId)).thenReturn(response);
 
@@ -81,7 +88,9 @@ class TaskControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.id").value(taskId))
-                .andExpect(jsonPath("$.data.title").value("Test Task"));
+                .andExpect(jsonPath("$.data.title").value("Test Task"))
+                .andExpect(jsonPath("$.data.predecessors[0].taskId").value(99L))
+                .andExpect(jsonPath("$.data.successors[0].taskId").value(101L));
 
         verify(taskService, times(1)).getTaskById(userId, taskId);
     }
@@ -255,5 +264,38 @@ class TaskControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403))
                 .andExpect(jsonPath("$.message").value("只有拥有者或管理员才能执行此操作"));
+    }
+
+    @Test
+    @DisplayName("POST /tasks/{id}/dependencies - 新增依赖关系成功")
+    void addTaskDependency_ShouldReturnSuccess() throws Exception {
+        Long taskId = 100L;
+        AddTaskDependencyRequest request = new AddTaskDependencyRequest();
+        request.setDependsOnTaskId(99L);
+
+        doNothing().when(taskService).addTaskDependency(userId, taskId, 99L);
+
+        mockMvc.perform(post("/api/tasks/{id}/dependencies", taskId)
+                        .requestAttr("userId", userId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("依赖关系添加成功"));
+    }
+
+    @Test
+    @DisplayName("DELETE /tasks/{id}/dependencies/{dependsOnTaskId} - 删除依赖关系成功")
+    void deleteTaskDependency_ShouldReturnSuccess() throws Exception {
+        Long taskId = 100L;
+        Long dependsOnTaskId = 99L;
+
+        doNothing().when(taskService).deleteTaskDependency(userId, taskId, dependsOnTaskId);
+
+        mockMvc.perform(delete("/api/tasks/{id}/dependencies/{dependsOnTaskId}", taskId, dependsOnTaskId)
+                        .requestAttr("userId", userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.message").value("依赖关系删除成功"));
     }
  }
