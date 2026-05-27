@@ -232,7 +232,15 @@
       <p v-else-if="tasks.length === 0" class="empty-state">当前团队还没有任务。</p>
 
       <div v-else class="task-list">
-        <article v-for="task in tasks" :key="task.id" class="task-card">
+        <article
+          v-for="task in tasks"
+          :key="task.id"
+          class="task-card"
+          :class="{
+            'task-card-assigned': isAssignedToCurrentUser(task),
+            'task-card-unassigned': !task.assigneeId,
+          }"
+        >
           <div class="task-card-top">
             <div>
               <h3>{{ task.title }}</h3>
@@ -248,7 +256,14 @@
               {{ priorityText[task.priority] }}
             </span>
             <span>执行者：{{ getAssigneeName(task.assigneeId) }}</span>
+            <span class="relation-pill" :class="getTaskRelationClass(task)">
+              {{ getTaskRelationText(task) }}
+            </span>
             <span v-if="task.deadline">截止：{{ formatDisplayDate(task.deadline) }}</span>
+          </div>
+
+          <div class="task-rule-row">
+            <span>{{ getTaskRuleText(task) }}</span>
           </div>
 
           <div class="task-actions">
@@ -256,12 +271,14 @@
               v-if="canUpdateStatus(task)"
               :value="task.status"
               class="status-select"
+              :disabled="isTaskStatusUpdating(task.id)"
               @change="updateTaskStatus(task, ($event.target as HTMLSelectElement).value)"
             >
               <option value="TODO">待办</option>
               <option value="DOING">进行中</option>
               <option value="DONE">已完成</option>
             </select>
+            <span v-if="isTaskStatusUpdating(task.id)" class="task-limit-note">状态更新中...</span>
             <span v-if="canUpdateStatus(task) && !canManageTeamTasks" class="task-limit-note">
               仅可更新状态
             </span>
@@ -272,6 +289,7 @@
               v-if="canManageTeamTasks"
               class="secondary-btn"
               type="button"
+              :disabled="updatingTask || isTaskDeleting(task.id)"
               @click="openEditDialog(task)"
             >
               编辑
@@ -280,9 +298,10 @@
               v-if="canManageTeamTasks"
               class="danger-btn"
               type="button"
+              :disabled="isTaskDeleting(task.id)"
               @click="deleteTeamTask(task.id)"
             >
-              删除
+              {{ isTaskDeleting(task.id) ? '删除中...' : '删除' }}
             </button>
           </div>
         </article>
@@ -391,6 +410,8 @@ const creatingTask = ref(false);
 const updatingTask = ref(false);
 const updatingMemberId = ref<number | null>(null);
 const deletingMemberId = ref<number | null>(null);
+const updatingTaskStatusId = ref<number | null>(null);
+const deletingTaskId = ref<number | null>(null);
 const editingTaskId = ref<number | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
@@ -546,6 +567,30 @@ const getAssigneeName = (assigneeId?: number | null) => {
 };
 
 const canUpdateStatus = (task: Task) => canManageTeamTasks.value || task.assigneeId === currentUserId;
+const isAssignedToCurrentUser = (task: Task) => task.assigneeId === currentUserId;
+const isTaskStatusUpdating = (taskId: number) => updatingTaskStatusId.value === taskId;
+const isTaskDeleting = (taskId: number) => deletingTaskId.value === taskId;
+const getTaskRelationText = (task: Task) => {
+  if (isAssignedToCurrentUser(task)) return '分配给我';
+  if (!task.assigneeId) return '未分配';
+  return '他人负责';
+};
+const getTaskRelationClass = (task: Task) => {
+  if (isAssignedToCurrentUser(task)) return 'relation-pill-mine';
+  if (!task.assigneeId) return 'relation-pill-empty';
+  return 'relation-pill-other';
+};
+const getTaskRuleText = (task: Task) => {
+  if (canManageTeamTasks.value) {
+    return '你可以编辑任务信息、调整执行者、修改状态或删除该任务。';
+  }
+
+  if (isAssignedToCurrentUser(task)) {
+    return '你是该任务执行者，后端仅允许你修改任务状态。';
+  }
+
+  return '你可以查看该任务，但后端不会允许你修改它。';
+};
 const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
 const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
 const isMemberBusy = (userId: number) => isUpdatingMember(userId) || isDeletingMember(userId);
@@ -701,6 +746,10 @@ const createTeamTask = async () => {
 };
 
 const updateTaskStatus = async (task: Task, status: string) => {
+  if (task.status === status || updatingTaskStatusId.value !== null) return;
+
+  updatingTaskStatusId.value = task.id;
+
   try {
     await taskApi.updateTask(task.id, { status: status as Task['status'] });
     task.status = status as Task['status'];
@@ -709,6 +758,8 @@ const updateTaskStatus = async (task: Task, status: string) => {
     console.error('更新任务状态失败', error);
     showNotice(getApiErrorMessage(error, '更新任务状态失败'));
     await loadTasks();
+  } finally {
+    updatingTaskStatusId.value = null;
   }
 };
 
@@ -761,9 +812,17 @@ const submitEditTask = async () => {
 };
 
 const deleteTeamTask = async (taskId: number) => {
-  if (!window.confirm('确定要删除这个团队任务吗？')) {
+  if (deletingTaskId.value !== null) return;
+
+  const task = tasks.value.find((item) => item.id === taskId);
+  const taskName = task?.title || `任务 ${taskId}`;
+  const assigneeName = getAssigneeName(task?.assigneeId);
+
+  if (!window.confirm(`确定要删除「${taskName}」吗？当前执行者：${assigneeName}。`)) {
     return;
   }
+
+  deletingTaskId.value = taskId;
 
   try {
     await taskApi.deleteTask(taskId);
@@ -772,6 +831,8 @@ const deleteTeamTask = async (taskId: number) => {
   } catch (error) {
     console.error('删除团队任务失败', error);
     showNotice(getApiErrorMessage(error, '删除团队任务失败'));
+  } finally {
+    deletingTaskId.value = null;
   }
 };
 
@@ -1051,6 +1112,21 @@ textarea {
   background: #fff;
 }
 
+.task-card {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.task-card-assigned {
+  border-color: #93c5fd;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.08);
+}
+
+.task-card-unassigned {
+  border-style: dashed;
+}
+
 .member-card {
   display: flex;
   justify-content: space-between;
@@ -1067,6 +1143,17 @@ textarea {
 .task-actions {
   justify-content: flex-end;
   margin-top: 14px;
+}
+
+.task-rule-row {
+  display: flex;
+  align-items: center;
+  margin: 12px 0 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 13px;
 }
 
 .status-select {
@@ -1086,7 +1173,8 @@ textarea {
 
 .role-pill,
 .status-pill,
-.badge {
+.badge,
+.relation-pill {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
@@ -1102,6 +1190,25 @@ textarea {
 
 .badge {
   padding: 4px 10px;
+}
+
+.relation-pill {
+  padding: 4px 10px;
+}
+
+.relation-pill-mine {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.relation-pill-empty {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.relation-pill-other {
+  background: #f8fafc;
+  color: #64748b;
 }
 
 .role-pill-owner,
