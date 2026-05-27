@@ -48,23 +48,15 @@
       </div>
 
       <div v-if="currentTeam?.role === 'OWNER'" class="lifecycle-grid">
-        <label class="field-group">
-          <span class="field-label">转让给新的 Owner</span>
-          <select v-model.number="newOwnerId">
-            <option :value="null">请选择 Admin 或 Member</option>
-            <option v-for="member in transferableMembers" :key="member.userId" :value="member.userId">
-              {{ member.username }}（{{ roleText[member.role] }}）
-            </option>
-          </select>
-        </label>
-        <button class="secondary-btn" type="button" @click="requestOwnerLeave">
-          转让后退出团队
+        <p class="form-tip">后端不允许 Owner 直接离开团队；Owner 可以解散团队，历史任务和依赖记录会保留，但团队空间将不可继续访问。</p>
+        <button class="danger-btn" type="button" @click="dissolveCurrentTeam">
+          解散团队
         </button>
       </div>
 
       <div v-else class="lifecycle-grid">
-        <p class="form-tip">成员或管理员离开后，后端策略应将其负责的团队任务改为未分配。</p>
-        <button class="secondary-btn" type="button" @click="requestLeaveTeam">
+        <p class="form-tip">成员或管理员离开后，后端会将其负责的未完成团队任务改为未分配。</p>
+        <button class="secondary-btn" type="button" @click="leaveCurrentTeam">
           退出团队
         </button>
       </div>
@@ -232,7 +224,7 @@
         <div class="dependency-box">
           <div class="dependency-heading">
             <strong>前置任务依赖</strong>
-            <span>当前后端未暴露依赖接口，本区域先完成前端交互占位。</span>
+            <span>可一次选择多个前置任务；存在未完成前置任务时，后端会阻止该任务改为已完成。</span>
           </div>
           <p v-if="dependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
           <label v-for="task in dependencyCandidates" :key="task.id" class="dependency-option">
@@ -306,8 +298,14 @@
           <div class="task-rule-row">
             <span>{{ getTaskRuleText(task) }}</span>
           </div>
+          <div class="dependency-summary">
+            <span :class="{ 'dependency-warning': task.blockedByUnfinishedDependencies }">
+              前置：{{ getDependencySummary(task.predecessors, '无前置任务') }}
+            </span>
+            <span>后继：{{ getDependencySummary(task.successors, '无后继任务') }}</span>
+          </div>
           <div class="task-rule-row dependency-policy-row">
-            删除策略：删除该任务时，后端应同时清理它参与的依赖关系，依赖它的后继任务保留。
+            删除策略：删除该任务时，后端会同时清理它参与的依赖关系，依赖它的后继任务保留。
           </div>
 
           <div class="task-actions">
@@ -320,7 +318,7 @@
             >
               <option value="TODO">待办</option>
               <option value="DOING">进行中</option>
-              <option value="DONE">已完成</option>
+              <option value="DONE" :disabled="Boolean(task.blockedByUnfinishedDependencies)">已完成</option>
             </select>
             <span v-if="isTaskStatusUpdating(task.id)" class="task-limit-note">状态更新中...</span>
             <span v-if="canUpdateStatus(task) && !canManageTeamTasks" class="task-limit-note">
@@ -388,7 +386,7 @@
               <select v-model="editForm.status">
                 <option value="TODO">待办</option>
                 <option value="DOING">进行中</option>
-                <option value="DONE">已完成</option>
+                <option value="DONE" :disabled="editingTaskBlocked">已完成</option>
               </select>
             </label>
 
@@ -473,9 +471,10 @@ const editingTaskId = ref<number | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 const currentUserId = Number(localStorage.getItem('userId') || 0);
-const newOwnerId = ref<number | null>(null);
 const createDependencyIds = ref<number[]>([]);
 const editDependencyIds = ref<number[]>([]);
+const originalEditDependencyIds = ref<number[]>([]);
+const editingTaskBlocked = ref(false);
 
 const memberForm = reactive({
   username: '',
@@ -532,7 +531,6 @@ const canManageTeamTasks = computed(() => {
 });
 const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER' || currentTeam.value?.role === 'ADMIN');
 const canSubmitMemberChanges = computed(() => currentTeam.value?.role === 'OWNER');
-const transferableMembers = computed(() => members.value.filter((member) => member.userId !== currentUserId));
 const dependencyCandidates = computed(() => tasks.value.filter((task) => task.teamId === teamId));
 const editDependencyCandidates = computed(() =>
   tasks.value.filter((task) => task.teamId === teamId && task.id !== editingTaskId.value),
@@ -547,7 +545,7 @@ const teamTaskAccessText = computed(() => {
 const roleCapabilities = computed(() => {
   const role = currentTeam.value?.role;
   if (role === 'OWNER') {
-    return ['添加成员', '调整成员角色', '移除成员', '转让后退出', '创建团队任务', '编辑/删除团队任务'];
+    return ['添加成员', '调整成员角色', '移除成员', '解散团队', '创建团队任务', '编辑/删除团队任务'];
   }
   if (role === 'ADMIN') {
     return ['查看成员', '成员管理入口', '退出团队入口', '创建团队任务', '编辑团队任务', '删除团队任务', '分配执行者'];
@@ -569,9 +567,9 @@ const memberRuleTipText = computed(() => {
 });
 const lifecycleHintText = computed(() => {
   if (currentTeam.value?.role === 'OWNER') {
-    return 'Owner 离开前应先转让团队所有权';
+    return 'Owner 不能直接退出；当前后端提供解散团队能力';
   }
-  return '成员离开后，其负责的任务应回到未分配状态';
+  return '成员或管理员离开后，其未完成任务会回到未分配状态';
 });
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createFormError = computed(() => {
@@ -663,6 +661,10 @@ const getTaskRelationClass = (task: Task) => {
   return 'relation-pill-other';
 };
 const getTaskRuleText = (task: Task) => {
+  if (task.blockedByUnfinishedDependencies) {
+    return '该任务存在未完成前置任务，后端会阻止它被标记为已完成。';
+  }
+
   if (canManageTeamTasks.value) {
     return '你可以编辑任务信息、调整执行者、修改状态或删除该任务。';
   }
@@ -673,6 +675,10 @@ const getTaskRuleText = (task: Task) => {
 
   return '你可以查看该任务，但后端不会允许你修改它。';
 };
+const getDependencySummary = (dependencies: Task['predecessors'] | Task['successors'], emptyText: string) => {
+  if (!dependencies || dependencies.length === 0) return emptyText;
+  return dependencies.map((item) => `${item.title}（${statusText[item.status]}）`).join('、');
+};
 const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
 const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
 const isMemberBusy = (userId: number) => isUpdatingMember(userId) || isDeletingMember(userId);
@@ -681,24 +687,41 @@ const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.
 const canRemoveMember = (member: TeamMember) =>
   canManageMembers.value && member.role !== 'OWNER' && member.userId !== currentUserId;
 
-const requestLeaveTeam = () => {
-  const role = currentUserMember.value?.role || currentTeam.value?.role;
-  showNotice(
-    role === 'OWNER'
-      ? 'Owner 离开需要先转让所有权；当前后端未提供转让接口。'
-      : '当前后端未提供成员主动退出接口；任务改为未分配的策略已在前端入口中说明。',
-  );
-};
-
-const requestOwnerLeave = () => {
-  if (!newOwnerId.value) {
-    showNotice('请选择新的 Owner 后再退出团队');
+const leaveCurrentTeam = async () => {
+  if (currentTeam.value?.role === 'OWNER') {
+    showNotice('Owner 不能直接退出团队，请使用解散团队入口。');
     return;
   }
 
-  const target = members.value.find((member) => member.userId === newOwnerId.value);
-  showNotice(`已选择转让给 ${target?.username || '新 Owner'}；当前后端未提供所有权转让接口。`);
+  if (!window.confirm('确定退出该团队吗？你负责的未完成团队任务会变为未分配。')) {
+    return;
+  }
+
+  try {
+    await teamApi.leaveTeam(teamId);
+    showNotice('已退出团队，未完成任务已交回未分配状态');
+    await router.push('/teams');
+  } catch (error) {
+    console.error('退出团队失败', error);
+    showNotice(getApiErrorMessage(error, '退出团队失败'));
+  }
 };
+
+const dissolveCurrentTeam = async () => {
+  if (!window.confirm('确定解散该团队吗？团队历史数据会保留，但成员将不能继续访问该团队空间。')) {
+    return;
+  }
+
+  try {
+    await teamApi.dissolveTeam(teamId);
+    showNotice('团队已解散');
+    await router.push('/teams');
+  } catch (error) {
+    console.error('解散团队失败', error);
+    showNotice(getApiErrorMessage(error, '解散团队失败'));
+  }
+};
+
 
 const loadTeamProfile = async () => {
   try {
@@ -803,6 +826,18 @@ const updateMemberRole = async (member: TeamMember, role: Extract<TeamRole, 'ADM
   }
 };
 
+const syncTaskDependencies = async (taskId: number, currentIds: number[], nextIds: number[]) => {
+  const current = new Set(currentIds);
+  const next = new Set(nextIds);
+  const toAdd = [...next].filter((id) => !current.has(id));
+  const toRemove = [...current].filter((id) => !next.has(id));
+
+  await Promise.all([
+    ...toAdd.map((dependsOnTaskId) => taskApi.addTaskDependency(taskId, dependsOnTaskId)),
+    ...toRemove.map((dependsOnTaskId) => taskApi.deleteTaskDependency(taskId, dependsOnTaskId)),
+  ]);
+};
+
 const resetCreateForm = () => {
   createForm.title = '';
   createForm.description = '';
@@ -828,7 +863,7 @@ const createTeamTask = async () => {
 
   try {
     const selectedDependencyCount = createDependencyIds.value.length;
-    await taskApi.createTask({
+    const createdTask = await taskApi.createTask({
       title: createForm.title,
       description: createForm.description || undefined,
       status: createForm.status,
@@ -837,11 +872,12 @@ const createTeamTask = async () => {
       teamId,
       assigneeId: createForm.assigneeId,
     });
+    await syncTaskDependencies(createdTask.id, [], createDependencyIds.value);
     resetCreateForm();
     await loadTasks();
     showNotice(
       selectedDependencyCount > 0
-        ? '团队任务创建成功；依赖接口未开放，依赖选择暂未提交。'
+        ? '团队任务创建成功，前置依赖已保存'
         : '团队任务创建成功',
     );
   } catch (error) {
@@ -858,8 +894,8 @@ const updateTaskStatus = async (task: Task, status: string) => {
   updatingTaskStatusId.value = task.id;
 
   try {
-    await taskApi.updateTask(task.id, { status: status as Task['status'] });
-    task.status = status as Task['status'];
+    const updatedTask = await taskApi.updateTask(task.id, { status: status as Task['status'] });
+    Object.assign(task, updatedTask);
     showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
@@ -870,21 +906,35 @@ const updateTaskStatus = async (task: Task, status: string) => {
   }
 };
 
-const openEditDialog = (task: Task) => {
+const openEditDialog = async (task: Task) => {
   refreshDeadlineFloor();
+  let editableTask = task;
+
+  try {
+    editableTask = await taskApi.getTaskById(task.id);
+  } catch (error) {
+    console.error('加载任务依赖详情失败', error);
+    showNotice(getApiErrorMessage(error, '任务详情加载失败，已使用列表数据'));
+  }
+
   editingTaskId.value = task.id;
-  editForm.title = task.title;
-  editForm.description = task.description || '';
-  editForm.status = task.status;
-  editForm.priority = task.priority;
-  editForm.deadline = toInputDatetime(task.deadline);
+  editForm.title = editableTask.title;
+  editForm.description = editableTask.description || '';
+  editForm.status = editableTask.status;
+  editForm.priority = editableTask.priority;
+  editForm.deadline = toInputDatetime(editableTask.deadline);
   editForm.teamId = teamId;
-  editForm.assigneeId = task.assigneeId || null;
-  editDependencyIds.value = [];
+  editForm.assigneeId = editableTask.assigneeId || null;
+  editingTaskBlocked.value = Boolean(editableTask.blockedByUnfinishedDependencies);
+  originalEditDependencyIds.value = editableTask.predecessors?.map((item) => item.taskId) || [];
+  editDependencyIds.value = [...originalEditDependencyIds.value];
 };
 
 const closeEditDialog = () => {
   editingTaskId.value = null;
+  editingTaskBlocked.value = false;
+  originalEditDependencyIds.value = [];
+  editDependencyIds.value = [];
 };
 
 const submitEditTask = async () => {
@@ -900,7 +950,8 @@ const submitEditTask = async () => {
   updatingTask.value = true;
 
   try {
-    await taskApi.updateTask(editingTaskId.value, {
+    const taskId = editingTaskId.value;
+    await taskApi.updateTask(taskId, {
       title: editForm.title,
       description: editForm.description || undefined,
       status: editForm.status,
@@ -908,11 +959,12 @@ const submitEditTask = async () => {
       deadline: toApiDatetime(editForm.deadline),
       assigneeId: editForm.assigneeId,
     });
+    await syncTaskDependencies(taskId, originalEditDependencyIds.value, editDependencyIds.value);
     closeEditDialog();
     await loadTasks();
     showNotice(
       editDependencyIds.value.length > 0
-        ? '团队任务已更新；依赖接口未开放，依赖选择暂未提交。'
+        ? '团队任务和前置依赖已更新'
         : '团队任务已更新',
     );
   } catch (error) {

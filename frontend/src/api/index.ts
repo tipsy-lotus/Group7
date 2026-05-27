@@ -42,6 +42,12 @@ export const taskApi = {
   async deleteTask(id: number) {
     return request.delete<null>(`/tasks/${id}`);
   },
+  async addTaskDependency(id: number, dependsOnTaskId: number) {
+    return request.post<null>(`/tasks/${id}/dependencies`, { dependsOnTaskId });
+  },
+  async deleteTaskDependency(id: number, dependsOnTaskId: number) {
+    return request.delete<null>(`/tasks/${id}/dependencies/${dependsOnTaskId}`);
+  },
 };
 
 export const teamApi = {
@@ -62,5 +68,11 @@ export const teamApi = {
   },
   async removeTeamMember(teamId: number, userId: number) {
     return request.delete<null>(`/teams/${teamId}/members/${userId}`);
+  },
+  async leaveTeam(teamId: number) {
+    return request.post<null>(`/teams/${teamId}/leave`);
+  },
+  async dissolveTeam(teamId: number) {
+    return request.post<null>(`/teams/${teamId}/dissolve`);
   },
 };
