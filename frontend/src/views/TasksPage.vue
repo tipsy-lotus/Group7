@@ -112,6 +112,9 @@
                   <span class="source-pill" :class="isTeamTask(task) ? 'source-pill-team' : 'source-pill-personal'">
                     {{ getTaskSourceText(task) }}
                   </span>
+                  <span v-if="isTeamTask(task)" class="relation-pill">
+                    {{ getAssigneeText(task) }}
+                  </span>
                 </div>
                 <p v-if="task.description">{{ task.description }}</p>
               </div>
@@ -128,6 +131,7 @@
               <select
                 :value="task.status"
                 class="status-select"
+                :disabled="isStatusUpdating(task.id)"
                 @change="updateTaskStatus(task, ($event.target as HTMLSelectElement).value)"
               >
                 <option value="TODO">待办</option>
@@ -150,6 +154,10 @@
             <span v-if="isTeamTask(task)">团队 ID：{{ task.teamId }}</span>
             <span v-if="isTeamTask(task)">执行者：{{ getAssigneeText(task) }}</span>
             <span>创建：{{ formatDisplayDate(task.createdAt) }}</span>
+          </div>
+
+          <div class="task-rule-row" :class="isTeamTask(task) ? 'task-rule-row-team' : 'task-rule-row-personal'">
+            {{ getTaskRuleText(task) }}
           </div>
 
           <div class="actions">
@@ -375,6 +383,10 @@
             <span class="detail-label">执行者</span>
             <strong>{{ getAssigneeText(detailTask) }}</strong>
           </div>
+          <div class="detail-item detail-item-full detail-rule-item">
+            <span class="detail-label">Lab3 操作规则</span>
+            <p>{{ getTaskRuleText(detailTask) }}</p>
+          </div>
           <div class="detail-item detail-item-full">
             <span class="detail-label">描述</span>
             <p>{{ detailTask.description || '暂无描述' }}</p>
@@ -421,6 +433,7 @@ const tasks = ref<Task[]>([]);
 const loading = ref(false);
 const creatingTask = ref(false);
 const updatingTask = ref(false);
+const updatingStatusId = ref<number | null>(null);
 const currentPage = ref(1);
 const pageSize = ref(10);
 const total = ref(0);
@@ -430,6 +443,7 @@ const detailTask = ref<Task | null>(null);
 const noticeMessage = ref('');
 const createPanelExpanded = ref(false);
 const deadlineFloor = ref(getCurrentDatetimeLocal());
+const currentUserId = Number(localStorage.getItem('userId') || 0);
 
 const filters = reactive({
   scope: 'ALL' as 'ALL' | 'PERSONAL' | 'TEAM',
@@ -538,8 +552,21 @@ const getTaskSourceText = (task: Task) => (isTeamTask(task) ? '团队任务' : '
 
 const getAssigneeText = (task: Task) => {
   if (!task.assigneeId) return '未分配';
-  const currentUserId = Number(localStorage.getItem('userId') || 0);
   return task.assigneeId === currentUserId ? '我' : `用户 ${task.assigneeId}`;
+};
+
+const isStatusUpdating = (taskId: number) => updatingStatusId.value === taskId;
+
+const getTaskRuleText = (task: Task) => {
+  if (!isTeamTask(task)) {
+    return '个人任务：你可以编辑任务信息、修改状态或删除任务。';
+  }
+
+  if (task.assigneeId === currentUserId) {
+    return '团队任务：当前列表只允许你修改状态；标题、执行者、删除等操作请进入团队空间由 Owner/Admin 处理。';
+  }
+
+  return '团队任务：你可以查看该任务，但不能在个人任务页修改它。';
 };
 
 const isDeadlinePassed = (value?: string) => {
@@ -660,12 +687,19 @@ const createNewTask = async () => {
 };
 
 const updateTaskStatus = async (task: Task, status: string) => {
+  if (task.status === status || updatingStatusId.value !== null) return;
+
+  updatingStatusId.value = task.id;
+
   try {
     await taskApi.updateTask(task.id, { status: status as Task['status'] });
     task.status = status as Task['status'];
+    showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
     await loadTasks();
+  } finally {
+    updatingStatusId.value = null;
   }
 };
 
@@ -1167,6 +1201,17 @@ textarea {
   font-weight: 700;
 }
 
+.relation-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #eef6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .source-pill-personal {
   background: #f3e8ff;
   color: #7e22ce;
@@ -1196,6 +1241,24 @@ textarea {
   color: #64748b;
   font-size: 14px;
   margin-bottom: 14px;
+}
+
+.task-rule-row {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.task-rule-row-personal {
+  background: #f8fafc;
+}
+
+.task-rule-row-team {
+  background: #eff6ff;
+  color: #1e40af;
 }
 
 .badge {
@@ -1320,6 +1383,11 @@ textarea {
   padding: 14px;
   border-radius: 16px;
   background: #f8fbff;
+}
+
+.detail-rule-item {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
 }
 
 .detail-item-full {
