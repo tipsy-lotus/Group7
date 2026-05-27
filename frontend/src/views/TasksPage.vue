@@ -589,6 +589,21 @@ const showNotice = (message: string) => {
   }, 2200);
 };
 
+const getApiErrorMessage = (error: unknown, fallback: string) => {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { message?: unknown } } }).response;
+    if (typeof response?.data?.message === 'string' && response.data.message.trim()) {
+      return response.data.message;
+    }
+  }
+
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+
+  return fallback;
+};
+
 const loadTasks = async () => {
   loading.value = true;
 
@@ -610,6 +625,7 @@ const loadTasks = async () => {
     console.error('加载任务失败', error);
     tasks.value = [];
     serverTotalPages.value = 1;
+    showNotice(getApiErrorMessage(error, '任务加载失败'));
   } finally {
     loading.value = false;
   }
@@ -647,19 +663,19 @@ const createNewTask = async () => {
   refreshDeadlineFloor();
 
   if (!newTask.title) {
-    window.alert('请填写任务标题');
+    showNotice('请填写任务标题');
     return;
   }
   if (newTask.title.length > 100) {
-    window.alert('任务标题不能超过 100 个字符');
+    showNotice('任务标题不能超过 100 个字符');
     return;
   }
   if (!newTask.deadline) {
-    window.alert('请填写截止时间');
+    showNotice('请填写截止时间');
     return;
   }
   if (!isFutureTime(newTask.deadline)) {
-    window.alert('截止时间不能早于当前时间');
+    showNotice('截止时间不能早于当前时间');
     return;
   }
 
@@ -681,6 +697,7 @@ const createNewTask = async () => {
     showNotice('任务创建成功');
   } catch (error) {
     console.error('创建任务失败', error);
+    showNotice(getApiErrorMessage(error, '创建任务失败'));
   } finally {
     creatingTask.value = false;
   }
@@ -697,6 +714,7 @@ const updateTaskStatus = async (task: Task, status: string) => {
     showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
+    showNotice(getApiErrorMessage(error, '更新任务状态失败'));
     await loadTasks();
   } finally {
     updatingStatusId.value = null;
@@ -723,6 +741,7 @@ const openDetailDialog = async (taskId: number) => {
     detailTask.value = await taskApi.getTaskById(taskId);
   } catch (error) {
     console.error('获取任务详情失败', error);
+    showNotice(getApiErrorMessage(error, '获取任务详情失败'));
   }
 };
 
@@ -736,15 +755,15 @@ const submitEditTask = async () => {
   refreshDeadlineFloor();
 
   if (!editForm.title) {
-    window.alert('请填写任务标题');
+    showNotice('请填写任务标题');
     return;
   }
   if (editForm.title.length > 100) {
-    window.alert('任务标题不能超过 100 个字符');
+    showNotice('任务标题不能超过 100 个字符');
     return;
   }
   if (editForm.deadline && !isFutureTime(editForm.deadline)) {
-    window.alert('截止时间不能早于当前时间');
+    showNotice('截止时间不能早于当前时间');
     return;
   }
 
@@ -763,6 +782,7 @@ const submitEditTask = async () => {
     showNotice('任务更新成功');
   } catch (error) {
     console.error('更新任务失败', error);
+    showNotice(getApiErrorMessage(error, '更新任务失败'));
   } finally {
     updatingTask.value = false;
   }
@@ -784,6 +804,7 @@ const deleteTask = async (id: number) => {
     showNotice('任务删除成功');
   } catch (error) {
     console.error('删除任务失败', error);
+    showNotice(getApiErrorMessage(error, '删除任务失败'));
   }
 };
 
