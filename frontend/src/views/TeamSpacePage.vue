@@ -31,6 +31,16 @@
       </article>
     </section>
 
+    <section class="panel permission-panel">
+      <div class="section-title">
+        <h2>当前权限</h2>
+        <span class="section-note">{{ teamTaskAccessText }}</span>
+      </div>
+      <div class="rule-list">
+        <span v-for="rule in roleCapabilities" :key="rule" class="rule-item">{{ rule }}</span>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="section-title">
         <h2>成员列表</h2>
@@ -63,6 +73,9 @@
           {{ addingMember ? '添加中...' : '添加成员' }}
         </button>
       </form>
+      <p v-if="canManageMembers" class="form-tip member-rule-tip">
+        后端会校验 Owner 权限；Owner 不能移除自己或团队拥有者。
+      </p>
 
       <p v-if="loadingMembers" class="empty-state">正在加载成员...</p>
       <p v-else-if="members.length === 0" class="empty-state">暂无成员数据。</p>
@@ -81,7 +94,7 @@
               v-if="canPromoteMember(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isUpdatingMember(member.userId)"
+              :disabled="isMemberBusy(member.userId)"
               @click="updateMemberRole(member, 'ADMIN')"
             >
               设为管理员
@@ -90,7 +103,7 @@
               v-if="canDemoteAdmin(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isUpdatingMember(member.userId)"
+              :disabled="isMemberBusy(member.userId)"
               @click="updateMemberRole(member, 'MEMBER')"
             >
               设为成员
@@ -99,10 +112,10 @@
               v-if="canRemoveMember(member)"
               class="danger-btn"
               type="button"
-              :disabled="isUpdatingMember(member.userId)"
+              :disabled="isMemberBusy(member.userId)"
               @click="removeMember(member)"
             >
-              {{ isUpdatingMember(member.userId) ? '处理中...' : '移除' }}
+              {{ isDeletingMember(member.userId) ? '移除中...' : '移除' }}
             </button>
           </div>
         </article>
@@ -200,6 +213,13 @@
       </form>
     </section>
 
+    <section v-else class="panel permission-callout">
+      <div>
+        <h2>团队任务管理受限</h2>
+        <p>当前角色不能创建、编辑、删除或重新分配团队任务；如果任务分配给你，你仍可以更新任务状态。</p>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="section-title">
         <h2>团队任务</h2>
@@ -242,6 +262,12 @@
               <option value="DOING">进行中</option>
               <option value="DONE">已完成</option>
             </select>
+            <span v-if="canUpdateStatus(task) && !canManageTeamTasks" class="task-limit-note">
+              仅可更新状态
+            </span>
+            <span v-else-if="!canUpdateStatus(task)" class="task-limit-note">
+              未分配给你，不能操作
+            </span>
             <button
               v-if="canManageTeamTasks"
               class="secondary-btn"
@@ -423,6 +449,26 @@ const canManageTeamTasks = computed(() => {
   return role === 'OWNER' || role === 'ADMIN';
 });
 const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER');
+const teamTaskAccessText = computed(() => {
+  const role = currentTeam.value?.role;
+  if (role === 'OWNER') return 'Owner 可以管理成员、角色和全部团队任务';
+  if (role === 'ADMIN') return 'Admin 可以管理团队任务，但不能管理成员';
+  if (role === 'MEMBER') return 'Member 只能查看团队任务，并修改分配给自己的任务状态';
+  return '正在读取团队角色';
+});
+const roleCapabilities = computed(() => {
+  const role = currentTeam.value?.role;
+  if (role === 'OWNER') {
+    return ['添加成员', '调整成员角色', '移除成员', '创建团队任务', '编辑/删除团队任务'];
+  }
+  if (role === 'ADMIN') {
+    return ['查看成员', '创建团队任务', '编辑团队任务', '删除团队任务', '分配执行者'];
+  }
+  if (role === 'MEMBER') {
+    return ['查看成员', '查看团队任务', '修改自己负责任务的状态'];
+  }
+  return ['加载权限中'];
+});
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createFormError = computed(() => {
   if (!createForm.title) return '';
@@ -453,6 +499,21 @@ const showNotice = (message: string) => {
       noticeMessage.value = '';
     }
   }, 2200);
+};
+
+const getApiErrorMessage = (error: unknown, fallback: string) => {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { message?: unknown } } }).response;
+    if (typeof response?.data?.message === 'string' && response.data.message.trim()) {
+      return response.data.message;
+    }
+  }
+
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+
+  return fallback;
 };
 
 const refreshDeadlineFloor = () => {
@@ -487,6 +548,7 @@ const getAssigneeName = (assigneeId?: number | null) => {
 const canUpdateStatus = (task: Task) => canManageTeamTasks.value || task.assigneeId === currentUserId;
 const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
 const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
+const isMemberBusy = (userId: number) => isUpdatingMember(userId) || isDeletingMember(userId);
 const canPromoteMember = (member: TeamMember) => canManageMembers.value && member.role === 'MEMBER';
 const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.role === 'ADMIN';
 const canRemoveMember = (member: TeamMember) =>
@@ -497,7 +559,7 @@ const loadTeamProfile = async () => {
     teams.value = await teamApi.getMyTeams();
   } catch (error) {
     console.error('加载团队信息失败', error);
-    showNotice('团队信息加载失败');
+    showNotice(getApiErrorMessage(error, '团队信息加载失败'));
   }
 };
 
@@ -509,7 +571,7 @@ const loadMembers = async () => {
   } catch (error) {
     console.error('加载团队成员失败', error);
     members.value = [];
-    showNotice('成员加载失败');
+    showNotice(getApiErrorMessage(error, '成员加载失败'));
   } finally {
     loadingMembers.value = false;
   }
@@ -526,7 +588,7 @@ const loadTasks = async () => {
     console.error('加载团队任务失败', error);
     tasks.value = [];
     totalTasks.value = 0;
-    showNotice('任务加载失败');
+    showNotice(getApiErrorMessage(error, '任务加载失败'));
   } finally {
     loadingTasks.value = false;
   }
@@ -551,19 +613,20 @@ const addMember = async () => {
     showNotice('成员添加成功');
   } catch (error) {
     console.error('添加团队成员失败', error);
+    showNotice(getApiErrorMessage(error, '添加团队成员失败'));
   } finally {
     addingMember.value = false;
   }
 };
 
 const removeMember = async (member: TeamMember) => {
-  if (updatingMemberId.value !== null) return;
+  if (updatingMemberId.value !== null || deletingMemberId.value !== null) return;
 
   if (!window.confirm(`确定要将 ${member.username} 移出团队吗？`)) {
     return;
   }
 
-  updatingMemberId.value = member.userId;
+  deletingMemberId.value = member.userId;
 
   try {
     await teamApi.removeTeamMember(teamId, member.userId);
@@ -571,8 +634,9 @@ const removeMember = async (member: TeamMember) => {
     showNotice('成员已移出团队');
   } catch (error) {
     console.error('移除团队成员失败', error);
+    showNotice(getApiErrorMessage(error, '移除团队成员失败'));
   } finally {
-    updatingMemberId.value = null;
+    deletingMemberId.value = null;
   }
 };
 
@@ -587,6 +651,7 @@ const updateMemberRole = async (member: TeamMember, role: Extract<TeamRole, 'ADM
     showNotice('成员角色已更新');
   } catch (error) {
     console.error('更新成员角色失败', error);
+    showNotice(getApiErrorMessage(error, '更新成员角色失败'));
   } finally {
     updatingMemberId.value = null;
   }
@@ -629,6 +694,7 @@ const createTeamTask = async () => {
     showNotice('团队任务创建成功');
   } catch (error) {
     console.error('创建团队任务失败', error);
+    showNotice(getApiErrorMessage(error, '创建团队任务失败'));
   } finally {
     creatingTask.value = false;
   }
@@ -641,6 +707,7 @@ const updateTaskStatus = async (task: Task, status: string) => {
     showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
+    showNotice(getApiErrorMessage(error, '更新任务状态失败'));
     await loadTasks();
   }
 };
@@ -687,6 +754,7 @@ const submitEditTask = async () => {
     showNotice('团队任务已更新');
   } catch (error) {
     console.error('更新团队任务失败', error);
+    showNotice(getApiErrorMessage(error, '更新团队任务失败'));
   } finally {
     updatingTask.value = false;
   }
@@ -703,6 +771,7 @@ const deleteTeamTask = async (taskId: number) => {
     showNotice('团队任务已删除');
   } catch (error) {
     console.error('删除团队任务失败', error);
+    showNotice(getApiErrorMessage(error, '删除团队任务失败'));
   }
 };
 
@@ -842,6 +911,48 @@ p {
   padding: 24px;
 }
 
+.permission-panel {
+  background: rgba(248, 250, 252, 0.92);
+}
+
+.rule-list {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rule-item,
+.task-limit-note {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rule-item {
+  padding: 7px 12px;
+  background: #eef6ff;
+  color: #1d4ed8;
+}
+
+.member-rule-tip {
+  margin-bottom: 16px;
+}
+
+.permission-callout {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-color: #bfdbfe;
+  background: rgba(239, 246, 255, 0.92);
+}
+
+.permission-callout p {
+  margin-top: 8px;
+  color: #475569;
+}
+
 .task-form {
   display: grid;
   gap: 12px;
@@ -961,6 +1072,12 @@ textarea {
 .status-select {
   width: auto;
   min-width: 120px;
+}
+
+.task-limit-note {
+  padding: 6px 10px;
+  background: #f8fafc;
+  color: #64748b;
 }
 
 .member-actions {
