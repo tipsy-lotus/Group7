@@ -41,11 +41,40 @@
       </div>
     </section>
 
+    <section class="panel lifecycle-panel">
+      <div class="section-title">
+        <h2>团队生命周期</h2>
+        <span class="section-note">{{ lifecycleHintText }}</span>
+      </div>
+
+      <div v-if="currentTeam?.role === 'OWNER'" class="lifecycle-grid">
+        <label class="field-group">
+          <span class="field-label">转让给新的 Owner</span>
+          <select v-model.number="newOwnerId">
+            <option :value="null">请选择 Admin 或 Member</option>
+            <option v-for="member in transferableMembers" :key="member.userId" :value="member.userId">
+              {{ member.username }}（{{ roleText[member.role] }}）
+            </option>
+          </select>
+        </label>
+        <button class="secondary-btn" type="button" @click="requestOwnerLeave">
+          转让后退出团队
+        </button>
+      </div>
+
+      <div v-else class="lifecycle-grid">
+        <p class="form-tip">成员或管理员离开后，后端策略应将其负责的团队任务改为未分配。</p>
+        <button class="secondary-btn" type="button" @click="requestLeaveTeam">
+          退出团队
+        </button>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="section-title">
         <h2>成员列表</h2>
         <div class="section-actions">
-          <span v-if="canManageMembers" class="section-note">拥有者可以按用户名添加成员、调整角色或移除成员</span>
+          <span v-if="canManageMembers" class="section-note">{{ memberManageHintText }}</span>
           <button class="secondary-btn" type="button" :disabled="loadingMembers" @click="loadMembers">
             {{ loadingMembers ? '刷新中...' : '刷新成员' }}
           </button>
@@ -64,17 +93,17 @@
             pattern="[A-Za-z0-9_]{4,20}"
             maxlength="20"
             placeholder="请输入完整用户名"
-            :disabled="addingMember"
+            :disabled="addingMember || !canSubmitMemberChanges"
             required
           />
         </label>
 
-        <button class="primary-btn" type="submit" :disabled="addingMember">
+        <button class="primary-btn" type="submit" :disabled="addingMember || !canSubmitMemberChanges">
           {{ addingMember ? '添加中...' : '添加成员' }}
         </button>
       </form>
       <p v-if="canManageMembers" class="form-tip member-rule-tip">
-        后端会校验 Owner 权限；Owner 不能移除自己或团队拥有者。
+        {{ memberRuleTipText }}
       </p>
 
       <p v-if="loadingMembers" class="empty-state">正在加载成员...</p>
@@ -94,7 +123,7 @@
               v-if="canPromoteMember(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isMemberBusy(member.userId)"
+              :disabled="isMemberBusy(member.userId) || !canSubmitMemberChanges"
               @click="updateMemberRole(member, 'ADMIN')"
             >
               设为管理员
@@ -103,7 +132,7 @@
               v-if="canDemoteAdmin(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isMemberBusy(member.userId)"
+              :disabled="isMemberBusy(member.userId) || !canSubmitMemberChanges"
               @click="updateMemberRole(member, 'MEMBER')"
             >
               设为成员
@@ -112,7 +141,7 @@
               v-if="canRemoveMember(member)"
               class="danger-btn"
               type="button"
-              :disabled="isMemberBusy(member.userId)"
+              :disabled="isMemberBusy(member.userId) || !canSubmitMemberChanges"
               @click="removeMember(member)"
             >
               {{ isDeletingMember(member.userId) ? '移除中...' : '移除' }}
@@ -175,10 +204,9 @@
           <label class="field-group">
             <span class="field-label">
               执行者
-              <span class="required-mark">*</span>
             </span>
-            <select v-model.number="createForm.assigneeId" :disabled="creatingTask" required>
-              <option :value="null">请选择成员</option>
+            <select v-model.number="createForm.assigneeId" :disabled="creatingTask">
+              <option :value="null">未分配</option>
               <option v-for="member in members" :key="member.userId" :value="member.userId">
                 {{ member.username }}
               </option>
@@ -201,8 +229,21 @@
           </label>
         </div>
 
+        <div class="dependency-box">
+          <div class="dependency-heading">
+            <strong>前置任务依赖</strong>
+            <span>当前后端未暴露依赖接口，本区域先完成前端交互占位。</span>
+          </div>
+          <p v-if="dependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
+          <label v-for="task in dependencyCandidates" :key="task.id" class="dependency-option">
+            <input v-model="createDependencyIds" type="checkbox" :value="task.id" :disabled="creatingTask" />
+            <span>{{ task.title }}</span>
+            <small>{{ getAssigneeName(task.assigneeId) }} · {{ statusText[task.status] }}</small>
+          </label>
+        </div>
+
         <p class="form-tip" :class="{ 'form-error': Boolean(createFormError) }">
-          {{ createFormError || '团队任务需要标题、执行者和有效截止时间。' }}
+          {{ createFormError || '团队任务需要标题和有效截止时间；执行者可以先设为未分配。' }}
         </p>
 
         <div class="form-actions">
@@ -264,6 +305,9 @@
 
           <div class="task-rule-row">
             <span>{{ getTaskRuleText(task) }}</span>
+          </div>
+          <div class="task-rule-row dependency-policy-row">
+            删除策略：删除该任务时，后端应同时清理它参与的依赖关系，依赖它的后继任务保留。
           </div>
 
           <div class="task-actions">
@@ -369,6 +413,19 @@
             </label>
           </div>
 
+          <div class="dependency-box">
+            <div class="dependency-heading">
+              <strong>前置任务依赖</strong>
+              <span>删除任务时应清理相关依赖关系，后继任务保留。</span>
+            </div>
+            <p v-if="editDependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
+            <label v-for="task in editDependencyCandidates" :key="task.id" class="dependency-option">
+              <input v-model="editDependencyIds" type="checkbox" :value="task.id" :disabled="updatingTask" />
+              <span>{{ task.title }}</span>
+              <small>{{ getAssigneeName(task.assigneeId) }} · {{ statusText[task.status] }}</small>
+            </label>
+          </div>
+
           <p class="form-tip" :class="{ 'form-error': Boolean(editFormError) }">
             {{ editFormError || '保存后团队任务信息会同步更新。' }}
           </p>
@@ -416,6 +473,9 @@ const editingTaskId = ref<number | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 const currentUserId = Number(localStorage.getItem('userId') || 0);
+const newOwnerId = ref<number | null>(null);
+const createDependencyIds = ref<number[]>([]);
+const editDependencyIds = ref<number[]>([]);
 
 const memberForm = reactive({
   username: '',
@@ -461,6 +521,7 @@ const priorityText: Record<Task['priority'], string> = {
 
 const currentTeam = computed(() => teams.value.find((team) => team.teamId === teamId));
 const currentTeamName = computed(() => currentTeam.value?.teamName || `团队 ${teamId}`);
+const currentUserMember = computed(() => members.value.find((member) => member.userId === currentUserId));
 const currentRoleText = computed(() => {
   if (!currentTeam.value) return '加载中';
   return roleText[currentTeam.value.role];
@@ -469,32 +530,53 @@ const canManageTeamTasks = computed(() => {
   const role = currentTeam.value?.role;
   return role === 'OWNER' || role === 'ADMIN';
 });
-const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER');
+const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER' || currentTeam.value?.role === 'ADMIN');
+const canSubmitMemberChanges = computed(() => currentTeam.value?.role === 'OWNER');
+const transferableMembers = computed(() => members.value.filter((member) => member.userId !== currentUserId));
+const dependencyCandidates = computed(() => tasks.value.filter((task) => task.teamId === teamId));
+const editDependencyCandidates = computed(() =>
+  tasks.value.filter((task) => task.teamId === teamId && task.id !== editingTaskId.value),
+);
 const teamTaskAccessText = computed(() => {
   const role = currentTeam.value?.role;
   if (role === 'OWNER') return 'Owner 可以管理成员、角色和全部团队任务';
-  if (role === 'ADMIN') return 'Admin 可以管理团队任务，但不能管理成员';
+  if (role === 'ADMIN') return 'Admin 按需求应能管理成员和任务；当前后端成员管理仍限制 Owner';
   if (role === 'MEMBER') return 'Member 只能查看团队任务，并修改分配给自己的任务状态';
   return '正在读取团队角色';
 });
 const roleCapabilities = computed(() => {
   const role = currentTeam.value?.role;
   if (role === 'OWNER') {
-    return ['添加成员', '调整成员角色', '移除成员', '创建团队任务', '编辑/删除团队任务'];
+    return ['添加成员', '调整成员角色', '移除成员', '转让后退出', '创建团队任务', '编辑/删除团队任务'];
   }
   if (role === 'ADMIN') {
-    return ['查看成员', '创建团队任务', '编辑团队任务', '删除团队任务', '分配执行者'];
+    return ['查看成员', '成员管理入口', '退出团队入口', '创建团队任务', '编辑团队任务', '删除团队任务', '分配执行者'];
   }
   if (role === 'MEMBER') {
-    return ['查看成员', '查看团队任务', '修改自己负责任务的状态'];
+    return ['查看成员', '退出团队入口', '查看团队任务', '修改自己负责任务的状态'];
   }
   return ['加载权限中'];
+});
+const memberManageHintText = computed(() => {
+  if (currentTeam.value?.role === 'OWNER') return 'Owner 可以按用户名添加成员、调整角色或移除成员';
+  return '按需求 Admin 也应管理成员；当前后端接口仍限制 Owner 提交';
+});
+const memberRuleTipText = computed(() => {
+  if (canSubmitMemberChanges.value) {
+    return '后端会校验 Owner 权限；Owner 不能移除自己或团队拥有者。';
+  }
+  return '当前后端成员管理接口仍会对 Admin 返回无权限，前端先展示管理入口并禁用提交。';
+});
+const lifecycleHintText = computed(() => {
+  if (currentTeam.value?.role === 'OWNER') {
+    return 'Owner 离开前应先转让团队所有权';
+  }
+  return '成员离开后，其负责的任务应回到未分配状态';
 });
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createFormError = computed(() => {
   if (!createForm.title) return '';
   if (createForm.title.length > 100) return '任务标题不能超过 100 个字符。';
-  if (!createForm.assigneeId) return '请选择任务执行者。';
   if (!createForm.deadline) return '请选择截止时间。';
   if (!isFutureTime(createForm.deadline)) return '截止时间不能早于当前时间。';
   return '';
@@ -598,6 +680,25 @@ const canPromoteMember = (member: TeamMember) => canManageMembers.value && membe
 const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.role === 'ADMIN';
 const canRemoveMember = (member: TeamMember) =>
   canManageMembers.value && member.role !== 'OWNER' && member.userId !== currentUserId;
+
+const requestLeaveTeam = () => {
+  const role = currentUserMember.value?.role || currentTeam.value?.role;
+  showNotice(
+    role === 'OWNER'
+      ? 'Owner 离开需要先转让所有权；当前后端未提供转让接口。'
+      : '当前后端未提供成员主动退出接口；任务改为未分配的策略已在前端入口中说明。',
+  );
+};
+
+const requestOwnerLeave = () => {
+  if (!newOwnerId.value) {
+    showNotice('请选择新的 Owner 后再退出团队');
+    return;
+  }
+
+  const target = members.value.find((member) => member.userId === newOwnerId.value);
+  showNotice(`已选择转让给 ${target?.username || '新 Owner'}；当前后端未提供所有权转让接口。`);
+};
 
 const loadTeamProfile = async () => {
   try {
@@ -710,6 +811,7 @@ const resetCreateForm = () => {
   createForm.deadline = '';
   createForm.teamId = teamId;
   createForm.assigneeId = null;
+  createDependencyIds.value = [];
 };
 
 const createTeamTask = async () => {
@@ -725,6 +827,7 @@ const createTeamTask = async () => {
   creatingTask.value = true;
 
   try {
+    const selectedDependencyCount = createDependencyIds.value.length;
     await taskApi.createTask({
       title: createForm.title,
       description: createForm.description || undefined,
@@ -736,7 +839,11 @@ const createTeamTask = async () => {
     });
     resetCreateForm();
     await loadTasks();
-    showNotice('团队任务创建成功');
+    showNotice(
+      selectedDependencyCount > 0
+        ? '团队任务创建成功；依赖接口未开放，依赖选择暂未提交。'
+        : '团队任务创建成功',
+    );
   } catch (error) {
     console.error('创建团队任务失败', error);
     showNotice(getApiErrorMessage(error, '创建团队任务失败'));
@@ -773,6 +880,7 @@ const openEditDialog = (task: Task) => {
   editForm.deadline = toInputDatetime(task.deadline);
   editForm.teamId = teamId;
   editForm.assigneeId = task.assigneeId || null;
+  editDependencyIds.value = [];
 };
 
 const closeEditDialog = () => {
@@ -802,7 +910,11 @@ const submitEditTask = async () => {
     });
     closeEditDialog();
     await loadTasks();
-    showNotice('团队任务已更新');
+    showNotice(
+      editDependencyIds.value.length > 0
+        ? '团队任务已更新；依赖接口未开放，依赖选择暂未提交。'
+        : '团队任务已更新',
+    );
   } catch (error) {
     console.error('更新团队任务失败', error);
     showNotice(getApiErrorMessage(error, '更新团队任务失败'));
@@ -818,7 +930,11 @@ const deleteTeamTask = async (taskId: number) => {
   const taskName = task?.title || `任务 ${taskId}`;
   const assigneeName = getAssigneeName(task?.assigneeId);
 
-  if (!window.confirm(`确定要删除「${taskName}」吗？当前执行者：${assigneeName}。`)) {
+  if (
+    !window.confirm(
+      `确定要删除「${taskName}」吗？当前执行者：${assigneeName}。\n删除后应清理该任务相关依赖关系，后继任务保留。`,
+    )
+  ) {
     return;
   }
 
@@ -1014,6 +1130,17 @@ p {
   color: #475569;
 }
 
+.lifecycle-panel {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.lifecycle-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
 .task-form {
   display: grid;
   gap: 12px;
@@ -1098,6 +1225,48 @@ textarea {
   justify-content: flex-end;
 }
 
+.dependency-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: #f8fbff;
+}
+
+.dependency-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #475569;
+  font-size: 13px;
+}
+
+.dependency-heading strong {
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.dependency-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #e5edf7;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.dependency-option input {
+  width: auto;
+}
+
+.dependency-option small {
+  color: #64748b;
+}
+
 .member-list,
 .task-list {
   display: grid;
@@ -1154,6 +1323,11 @@ textarea {
   background: #f8fafc;
   color: #475569;
   font-size: 13px;
+}
+
+.dependency-policy-row {
+  background: #fff7ed;
+  color: #9a3412;
 }
 
 .status-select {
@@ -1359,6 +1533,11 @@ textarea {
   }
 
   .member-form {
+    grid-template-columns: 1fr;
+  }
+
+  .lifecycle-grid,
+  .dependency-option {
     grid-template-columns: 1fr;
   }
 
