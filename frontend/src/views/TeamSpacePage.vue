@@ -1377,6 +1377,24 @@ textarea {
   font-size: 13px;
 }
 
+.dependency-summary {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e5edf7;
+  border-radius: 12px;
+  background: #fff;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dependency-warning {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
 .dependency-policy-row {
   background: #fff7ed;
   color: #9a3412;

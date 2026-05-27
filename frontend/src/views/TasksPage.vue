@@ -136,7 +136,7 @@
               >
                 <option value="TODO">待办</option>
                 <option value="DOING">进行中</option>
-                <option value="DONE">已完成</option>
+                <option value="DONE" :disabled="Boolean(task.blockedByUnfinishedDependencies)">已完成</option>
               </select>
             </div>
           </div>
@@ -158,6 +158,13 @@
 
           <div class="task-rule-row" :class="isTeamTask(task) ? 'task-rule-row-team' : 'task-rule-row-personal'">
             {{ getTaskRuleText(task) }}
+          </div>
+
+          <div v-if="isTeamTask(task)" class="dependency-summary">
+            <span :class="{ 'dependency-warning': task.blockedByUnfinishedDependencies }">
+              前置：{{ getDependencySummary(task.predecessors, '无前置任务') }}
+            </span>
+            <span>后继：{{ getDependencySummary(task.successors, '无后继任务') }}</span>
           </div>
 
           <div class="actions">
@@ -387,6 +394,16 @@
             <span class="detail-label">Lab3 操作规则</span>
             <p>{{ getTaskRuleText(detailTask) }}</p>
           </div>
+          <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
+            <span class="detail-label">前置依赖</span>
+            <p :class="{ 'dependency-warning': detailTask.blockedByUnfinishedDependencies }">
+              {{ getDependencySummary(detailTask.predecessors, '无前置任务') }}
+            </p>
+          </div>
+          <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
+            <span class="detail-label">后继任务</span>
+            <p>{{ getDependencySummary(detailTask.successors, '无后继任务') }}</p>
+          </div>
           <div class="detail-item detail-item-full">
             <span class="detail-label">描述</span>
             <p>{{ detailTask.description || '暂无描述' }}</p>
@@ -562,11 +579,20 @@ const getTaskRuleText = (task: Task) => {
     return '个人任务：你可以编辑任务信息、修改状态或删除任务。';
   }
 
+  if (task.blockedByUnfinishedDependencies) {
+    return '团队任务：存在未完成前置任务，后端会阻止它被标记为已完成。';
+  }
+
   if (task.assigneeId === currentUserId) {
     return '团队任务：当前列表只允许你修改状态；标题、执行者、删除等操作请进入团队空间由 Owner/Admin 处理。';
   }
 
   return '团队任务：你可以查看该任务，但不能在个人任务页修改它。';
+};
+
+const getDependencySummary = (dependencies: Task['predecessors'] | Task['successors'], emptyText: string) => {
+  if (!dependencies || dependencies.length === 0) return emptyText;
+  return dependencies.map((item) => `${item.title}（${getStatusText(item.status)}）`).join('、');
 };
 
 const isDeadlinePassed = (value?: string) => {
@@ -1280,6 +1306,24 @@ textarea {
 .task-rule-row-team {
   background: #eff6ff;
   color: #1e40af;
+}
+
+.dependency-summary {
+  display: grid;
+  gap: 6px;
+  margin: -4px 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #e5edf7;
+  border-radius: 12px;
+  background: #fff;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.dependency-warning {
+  color: #b91c1c;
+  font-weight: 700;
 }
 
 .badge {
