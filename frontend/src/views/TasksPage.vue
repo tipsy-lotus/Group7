@@ -160,13 +160,6 @@
             {{ getTaskRuleText(task) }}
           </div>
 
-          <div v-if="isTeamTask(task)" class="dependency-summary">
-            <span :class="{ 'dependency-warning': task.blockedByUnfinishedDependencies }">
-              前置：{{ getDependencySummary(task.predecessors, '无前置任务') }}
-            </span>
-            <span>后继：{{ getDependencySummary(task.successors, '无后继任务') }}</span>
-          </div>
-
           <div class="actions">
             <button class="icon-action-btn" @click="openDetailDialog(task.id)">
               <span class="action-icon">◉</span>
@@ -275,7 +268,7 @@
     </section>
 
     <div v-if="editingTaskId !== null" class="modal-mask" @click.self="closeEditDialog">
-      <div class="modal-card">
+      <div class="modal-card" @wheel.stop>
         <div class="modal-header">
           <h3>编辑任务</h3>
           <button class="icon-btn" type="button" @click="closeEditDialog">×</button>
@@ -355,7 +348,7 @@
     </div>
 
     <div v-if="detailTask" class="modal-mask" @click.self="closeDetailDialog">
-      <div class="modal-card">
+      <div class="modal-card" @wheel.stop>
         <div class="modal-header">
           <h3>任务详情</h3>
           <button class="icon-btn" type="button" @click="closeDetailDialog">×</button>
@@ -391,7 +384,7 @@
             <strong>{{ getAssigneeText(detailTask) }}</strong>
           </div>
           <div class="detail-item detail-item-full detail-rule-item">
-            <span class="detail-label">Lab3 操作规则</span>
+            <span class="detail-label">操作规则</span>
             <p>{{ getTaskRuleText(detailTask) }}</p>
           </div>
           <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
@@ -580,11 +573,11 @@ const getTaskRuleText = (task: Task) => {
   }
 
   if (task.blockedByUnfinishedDependencies) {
-    return '团队任务：存在未完成前置任务，后端会阻止它被标记为已完成。';
+    return '团队任务：存在未完成前置任务，当前任务无法开展';
   }
 
   if (task.assigneeId === currentUserId) {
-    return '团队任务：当前列表只允许你修改状态；标题、执行者、删除等操作请进入团队空间由 Owner/Admin 处理。';
+    return '团队任务：当前列表只允许你修改状态；其余操作请进入团队空间由 Owner/Admin 处理。';
   }
 
   return '团队任务：你可以查看该任务，但不能在个人任务页修改它。';
@@ -1308,19 +1301,6 @@ textarea {
   color: #1e40af;
 }
 
-.dependency-summary {
-  display: grid;
-  gap: 6px;
-  margin: -4px 0 14px;
-  padding: 10px 12px;
-  border: 1px solid #e5edf7;
-  border-radius: 12px;
-  background: #fff;
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .dependency-warning {
   color: #b91c1c;
   font-weight: 700;
@@ -1414,10 +1394,14 @@ textarea {
   justify-content: center;
   padding: 20px;
   background: rgba(15, 23, 42, 0.45);
+  overflow: hidden;
 }
 
 .modal-card {
   width: min(100%, 640px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: #fff;
   border-radius: 24px;
   padding: 24px;

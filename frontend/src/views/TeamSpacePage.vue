@@ -25,27 +25,16 @@
         <span class="stat-label">团队任务</span>
         <strong class="stat-value">{{ totalTasks }}</strong>
       </article>
-    </section>
-
-    <section class="panel lifecycle-panel">
-      <div class="section-title">
-        <h2>团队生命周期</h2>
-      </div>
-
-      <div v-if="currentTeam?.role === 'OWNER'" class="lifecycle-grid">
-        <button class="danger-btn" type="button" @click="dissolveCurrentTeam">
+      <article class="stat-card action-card">
+        <span class="stat-label">团队操作</span>
+        <button v-if="currentTeam?.role === 'OWNER'" class="danger-btn" type="button" @click="dissolveCurrentTeam">
           解散团队
         </button>
-      </div>
-
-      <div v-else class="lifecycle-grid">
-        <button class="secondary-btn" type="button" @click="leaveCurrentTeam">
-          退出团队
-        </button>
-      </div>
+        <button v-else class="secondary-btn" type="button" @click="leaveCurrentTeam">退出团队</button>
+      </article>
     </section>
 
-    <section class="panel">
+    <section class="panel member-panel">
       <div class="section-title">
         <h2>成员列表</h2>
         <div class="section-actions">
@@ -122,7 +111,7 @@
       </div>
     </section>
 
-    <section v-if="canManageTeamTasks" class="panel">
+    <section v-if="canManageTeamTasks" class="panel create-task-panel">
       <div class="section-title">
         <h2>创建团队任务</h2>
       </div>
@@ -1010,7 +999,7 @@ onMounted(async () => {
 .page-header,
 .panel,
 .stats-grid {
-  width: min(100%, 960px);
+  width: min(100%, 1120px);
   margin: 0 auto 20px;
 }
 
@@ -1035,21 +1024,13 @@ onMounted(async () => {
   letter-spacing: 0.12em;
 }
 
-.hero-subtitle,
-.stat-note,
 .stat-label,
 .meta-row,
-.section-note,
 .field-label,
 .form-tip,
 .member-card p,
 .task-card p {
   color: #64748b;
-}
-
-.hero-subtitle {
-  margin: 0;
-  font-size: 15px;
 }
 
 .header-actions,
@@ -1089,26 +1070,28 @@ p {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr;
+  gap: 12px;
 }
 
 .stat-card,
 .panel {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e5edf7;
+  box-shadow: 0 16px 42px rgba(15, 23, 42, 0.06);
 }
 
 .stat-card {
   display: grid;
-  gap: 8px;
-  padding: 20px;
-  border-radius: 22px;
+  align-content: center;
+  gap: 10px;
+  min-height: 116px;
+  padding: 18px;
+  border-radius: 18px;
 }
 
 .stat-value {
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1;
   color: #0f172a;
 }
@@ -1119,37 +1102,8 @@ p {
 
 .panel {
   backdrop-filter: blur(10px);
-  border-radius: 24px;
-  padding: 24px;
-}
-
-.permission-panel {
-  background: rgba(248, 250, 252, 0.92);
-}
-
-.rule-list {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.rule-item,
-.task-limit-note {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.rule-item {
-  padding: 7px 12px;
-  background: #eef6ff;
-  color: #1d4ed8;
-}
-
-.member-rule-tip {
-  margin-bottom: 16px;
+  border-radius: 18px;
+  padding: 22px;
 }
 
 .permission-callout {
@@ -1165,15 +1119,20 @@ p {
   color: #475569;
 }
 
-.lifecycle-panel {
-  background: rgba(255, 255, 255, 0.9);
+.action-card {
+  align-content: stretch;
 }
 
-.lifecycle-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: end;
+.action-card .secondary-btn,
+.action-card .danger-btn {
+  width: 100%;
+  align-self: end;
+  justify-content: center;
+}
+
+.member-panel,
+.create-task-panel {
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .task-form {
@@ -1349,49 +1308,20 @@ textarea {
   margin-top: 14px;
 }
 
-.task-rule-row {
-  display: flex;
-  align-items: center;
-  margin: 12px 0 2px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f8fafc;
-  color: #475569;
-  font-size: 13px;
-}
-
-.dependency-summary {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid #e5edf7;
-  border-radius: 12px;
-  background: #fff;
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.dependency-warning {
-  color: #b91c1c;
-  font-weight: 700;
-}
-
-.dependency-policy-row {
-  background: #fff7ed;
-  color: #9a3412;
-}
-
 .status-select {
   width: auto;
   min-width: 120px;
 }
 
 .task-limit-note {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
   padding: 6px 10px;
   background: #f8fafc;
   color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .member-actions {
@@ -1645,7 +1575,6 @@ textarea {
     grid-template-columns: 1fr;
   }
 
-  .lifecycle-grid,
   .dependency-option {
     grid-template-columns: 1fr;
   }
