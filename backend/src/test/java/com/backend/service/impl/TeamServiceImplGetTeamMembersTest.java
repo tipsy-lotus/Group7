@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.backend.dto.TeamMemberResponse;
 import com.backend.entity.TeamMember;
 import com.backend.entity.TeamMember.Role;
+import com.backend.entity.TeamMember.MemberStatus;
 import com.backend.entity.User;
 import com.backend.exception.BadRequestException;
 import com.backend.exception.ForbiddenException;
@@ -69,14 +70,14 @@ class TeamServiceImplGetTeamMembersTest {
 
         // Mock 用户是团队成员
         TeamMember userMember = new TeamMember(teamId, userId, Role.OWNER);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(userMember));
 
         // Mock 团队的所有成员
         TeamMember member1 = new TeamMember(teamId, 1L, Role.OWNER);
         TeamMember member2 = new TeamMember(teamId, 2L, Role.ADMIN);
         TeamMember member3 = new TeamMember(teamId, 3L, Role.MEMBER);
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList(member1, member2, member3));
 
         // Mock 用户信息
@@ -109,8 +110,8 @@ class TeamServiceImplGetTeamMembersTest {
 
         // Verify
         verify(teamRepository).existsById(teamId);
-        verify(teamMemberRepository).findByTeamIdAndUserId(teamId, userId);
-        verify(teamMemberRepository).findByTeamId(teamId);
+        verify(teamMemberRepository).findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE);
+        verify(teamMemberRepository).findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE);
     }
 
     @Test
@@ -121,9 +122,9 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 1L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.OWNER)));
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList());
 
         // Act
@@ -208,7 +209,7 @@ class TeamServiceImplGetTeamMembersTest {
 
         // Verify
         verify(teamRepository).existsById(1L);
-        verify(teamMemberRepository, never()).findByTeamIdAndUserId(anyLong(), anyLong());
+        verify(teamMemberRepository, never()).findByTeamIdAndUserIdAndStatus(anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -216,18 +217,18 @@ class TeamServiceImplGetTeamMembersTest {
     void testGetTeamMembersUserNotMember() {
         // Arrange
         when(teamRepository.existsById(1L)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(1L, 1L))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(1L, 1L, MemberStatus.ACTIVE))
                 .thenReturn(Optional.empty());
 
         // Act & Assert
         ForbiddenException exception = assertThrows(ForbiddenException.class,
                 () -> teamService.getTeamMembers(1L, 1L));
-        assertEquals("您不是该团队的成员", exception.getMessage());
+        assertEquals("您不是该团队的有效成员", exception.getMessage());
 
         // Verify
         verify(teamRepository).existsById(1L);
-        verify(teamMemberRepository).findByTeamIdAndUserId(1L, 1L);
-        verify(teamMemberRepository, never()).findByTeamId(anyLong());
+        verify(teamMemberRepository).findByTeamIdAndUserIdAndStatus(1L, 1L, MemberStatus.ACTIVE);
+        verify(teamMemberRepository, never()).findByTeamIdAndStatus(anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -238,11 +239,11 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 1L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.OWNER)));
 
         TeamMember member = new TeamMember(teamId, 2L, Role.MEMBER);
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList(member));
 
         // 成员用户信息不存在
@@ -264,9 +265,9 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 1L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.OWNER)));
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList());
 
         // Act
@@ -275,7 +276,7 @@ class TeamServiceImplGetTeamMembersTest {
         // Assert
         assertNotNull(result);
         assertEquals(0, result.size());
-        verify(teamMemberRepository).findByTeamId(teamId);
+        verify(teamMemberRepository).findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE);
     }
 
     @Test
@@ -286,9 +287,9 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 2L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.ADMIN)));
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList());
 
         // Act
@@ -297,7 +298,7 @@ class TeamServiceImplGetTeamMembersTest {
         // Assert
         assertNotNull(result);
         assertEquals(0, result.size());
-        verify(teamMemberRepository).findByTeamId(teamId);
+        verify(teamMemberRepository).findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE);
     }
 
     @Test
@@ -308,9 +309,9 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 3L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.MEMBER)));
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList());
 
         // Act
@@ -319,7 +320,7 @@ class TeamServiceImplGetTeamMembersTest {
         // Assert
         assertNotNull(result);
         assertEquals(0, result.size());
-        verify(teamMemberRepository).findByTeamId(teamId);
+        verify(teamMemberRepository).findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE);
     }
 
     // ==================== 边界值和特殊情况 ====================
@@ -332,11 +333,11 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 1L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.OWNER)));
 
         TeamMember member = new TeamMember(teamId, 1L, Role.OWNER);
-        when(teamMemberRepository.findByTeamId(teamId))
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE))
                 .thenReturn(Arrays.asList(member));
 
         User user = new User();
@@ -360,7 +361,7 @@ class TeamServiceImplGetTeamMembersTest {
         Long userId = 1L;
 
         when(teamRepository.existsById(teamId)).thenReturn(true);
-        when(teamMemberRepository.findByTeamIdAndUserId(teamId, userId))
+        when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(teamId, userId, MemberStatus.ACTIVE))
                 .thenReturn(Optional.of(new TeamMember(teamId, userId, Role.OWNER)));
 
         // 创建10个成员
@@ -368,7 +369,7 @@ class TeamServiceImplGetTeamMembersTest {
         for (long i = 1L; i <= 10L; i++) {
             members.add(new TeamMember(teamId, i, i == 1L ? Role.OWNER : Role.MEMBER));
         }
-        when(teamMemberRepository.findByTeamId(teamId)).thenReturn(members);
+        when(teamMemberRepository.findByTeamIdAndStatus(teamId, MemberStatus.ACTIVE)).thenReturn(members);
 
         // Mock 所有成员的用户信息
         for (long i = 1L; i <= 10L; i++) {

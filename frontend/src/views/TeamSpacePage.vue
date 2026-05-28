@@ -4,7 +4,6 @@
       <div class="hero-copy">
         <p class="eyebrow">团队空间</p>
         <h1>{{ currentTeamName }}</h1>
-        <p class="hero-subtitle">查看团队成员、角色和当前团队下的任务。</p>
       </div>
 
       <div class="header-actions">
@@ -17,45 +16,29 @@
       <article class="stat-card">
         <span class="stat-label">我的角色</span>
         <strong class="stat-value stat-value-text">{{ currentRoleText }}</strong>
-        <span class="stat-note">后续操作会根据角色控制入口</span>
       </article>
       <article class="stat-card">
         <span class="stat-label">团队成员</span>
         <strong class="stat-value">{{ members.length }}</strong>
-        <span class="stat-note">当前团队可协作用户数</span>
       </article>
       <article class="stat-card">
         <span class="stat-label">团队任务</span>
         <strong class="stat-value">{{ totalTasks }}</strong>
-        <span class="stat-note">团队空间内的全部任务</span>
       </article>
-    </section>
-
-    <section class="panel permission-panel">
-      <div class="section-title">
-        <h2>当前权限</h2>
-        <span class="section-note">{{ teamTaskAccessText }}</span>
-      </div>
-      <div class="rule-list">
-        <span v-for="rule in roleCapabilities" :key="rule" class="rule-item">{{ rule }}</span>
-      </div>
     </section>
 
     <section class="panel lifecycle-panel">
       <div class="section-title">
         <h2>团队生命周期</h2>
-        <span class="section-note">{{ lifecycleHintText }}</span>
       </div>
 
       <div v-if="currentTeam?.role === 'OWNER'" class="lifecycle-grid">
-        <p class="form-tip">后端不允许 Owner 直接离开团队；Owner 可以解散团队，历史任务和依赖记录会保留，但团队空间将不可继续访问。</p>
         <button class="danger-btn" type="button" @click="dissolveCurrentTeam">
           解散团队
         </button>
       </div>
 
       <div v-else class="lifecycle-grid">
-        <p class="form-tip">成员或管理员离开后，后端会将其负责的未完成团队任务改为未分配。</p>
         <button class="secondary-btn" type="button" @click="leaveCurrentTeam">
           退出团队
         </button>
@@ -66,7 +49,6 @@
       <div class="section-title">
         <h2>成员列表</h2>
         <div class="section-actions">
-          <span v-if="canManageMembers" class="section-note">{{ memberManageHintText }}</span>
           <button class="secondary-btn" type="button" :disabled="loadingMembers" @click="loadMembers">
             {{ loadingMembers ? '刷新中...' : '刷新成员' }}
           </button>
@@ -85,18 +67,15 @@
             pattern="[A-Za-z0-9_]{4,20}"
             maxlength="20"
             placeholder="请输入完整用户名"
-            :disabled="addingMember || !canSubmitMemberChanges"
+            :disabled="addingMember || !canManageMembers"
             required
           />
         </label>
 
-        <button class="primary-btn" type="submit" :disabled="addingMember || !canSubmitMemberChanges">
+        <button class="primary-btn" type="submit" :disabled="addingMember || !canManageMembers">
           {{ addingMember ? '添加中...' : '添加成员' }}
         </button>
       </form>
-      <p v-if="canManageMembers" class="form-tip member-rule-tip">
-        {{ memberRuleTipText }}
-      </p>
 
       <p v-if="loadingMembers" class="empty-state">正在加载成员...</p>
       <p v-else-if="members.length === 0" class="empty-state">暂无成员数据。</p>
@@ -115,7 +94,7 @@
               v-if="canPromoteMember(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isMemberBusy(member.userId) || !canSubmitMemberChanges"
+              :disabled="isMemberBusy(member.userId) || !canManageMembers"
               @click="updateMemberRole(member, 'ADMIN')"
             >
               设为管理员
@@ -124,7 +103,7 @@
               v-if="canDemoteAdmin(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isMemberBusy(member.userId) || !canSubmitMemberChanges"
+              :disabled="isMemberBusy(member.userId) || !canManageMembers"
               @click="updateMemberRole(member, 'MEMBER')"
             >
               设为成员
@@ -133,7 +112,7 @@
               v-if="canRemoveMember(member)"
               class="danger-btn"
               type="button"
-              :disabled="isMemberBusy(member.userId) || !canSubmitMemberChanges"
+              :disabled="isMemberBusy(member.userId) || !canManageMembers"
               @click="removeMember(member)"
             >
               {{ isDeletingMember(member.userId) ? '移除中...' : '移除' }}
@@ -146,7 +125,6 @@
     <section v-if="canManageTeamTasks" class="panel">
       <div class="section-title">
         <h2>创建团队任务</h2>
-        <span class="section-note">仅拥有者和管理员可以创建并分配团队任务</span>
       </div>
 
       <form class="task-form" @submit.prevent="createTeamTask">
@@ -224,7 +202,6 @@
         <div class="dependency-box">
           <div class="dependency-heading">
             <strong>前置任务依赖</strong>
-            <span>可一次选择多个前置任务；存在未完成前置任务时，后端会阻止该任务改为已完成。</span>
           </div>
           <p v-if="dependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
           <label v-for="task in dependencyCandidates" :key="task.id" class="dependency-option">
@@ -234,8 +211,8 @@
           </label>
         </div>
 
-        <p class="form-tip" :class="{ 'form-error': Boolean(createFormError) }">
-          {{ createFormError || '团队任务需要标题和有效截止时间；执行者可以先设为未分配。' }}
+        <p v-if="createFormError" class="form-tip form-error">
+          {{ createFormError }}
         </p>
 
         <div class="form-actions">
@@ -249,7 +226,6 @@
     <section v-else class="panel permission-callout">
       <div>
         <h2>团队任务管理受限</h2>
-        <p>当前角色不能创建、编辑、删除或重新分配团队任务；如果任务分配给你，你仍可以更新任务状态。</p>
       </div>
     </section>
 
@@ -295,19 +271,6 @@
             <span v-if="task.deadline">截止：{{ formatDisplayDate(task.deadline) }}</span>
           </div>
 
-          <div class="task-rule-row">
-            <span>{{ getTaskRuleText(task) }}</span>
-          </div>
-          <div class="dependency-summary">
-            <span :class="{ 'dependency-warning': task.blockedByUnfinishedDependencies }">
-              前置：{{ getDependencySummary(task.predecessors, '无前置任务') }}
-            </span>
-            <span>后继：{{ getDependencySummary(task.successors, '无后继任务') }}</span>
-          </div>
-          <div class="task-rule-row dependency-policy-row">
-            删除策略：删除该任务时，后端会同时清理它参与的依赖关系，依赖它的后继任务保留。
-          </div>
-
           <div class="task-actions">
             <select
               v-if="canUpdateStatus(task)"
@@ -321,12 +284,9 @@
               <option value="DONE" :disabled="Boolean(task.blockedByUnfinishedDependencies)">已完成</option>
             </select>
             <span v-if="isTaskStatusUpdating(task.id)" class="task-limit-note">状态更新中...</span>
-            <span v-if="canUpdateStatus(task) && !canManageTeamTasks" class="task-limit-note">
-              仅可更新状态
-            </span>
-            <span v-else-if="!canUpdateStatus(task)" class="task-limit-note">
-              未分配给你，不能操作
-            </span>
+            <button class="secondary-btn" type="button" @click="openTaskDetailDialog(task.id)">
+              查看详情
+            </button>
             <button
               v-if="canManageTeamTasks"
               class="secondary-btn"
@@ -414,7 +374,6 @@
           <div class="dependency-box">
             <div class="dependency-heading">
               <strong>前置任务依赖</strong>
-              <span>删除任务时应清理相关依赖关系，后继任务保留。</span>
             </div>
             <p v-if="editDependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
             <label v-for="task in editDependencyCandidates" :key="task.id" class="dependency-option">
@@ -424,8 +383,8 @@
             </label>
           </div>
 
-          <p class="form-tip" :class="{ 'form-error': Boolean(editFormError) }">
-            {{ editFormError || '保存后团队任务信息会同步更新。' }}
+          <p v-if="editFormError" class="form-tip form-error">
+            {{ editFormError }}
           </p>
 
           <div class="modal-actions">
@@ -435,6 +394,73 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div v-if="detailTask" class="modal-mask" @click.self="closeTaskDetailDialog">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>任务详情</h3>
+          <button class="icon-btn" type="button" @click="closeTaskDetailDialog">×</button>
+        </div>
+
+        <div class="detail-grid">
+          <div class="detail-item detail-item-full">
+            <span class="detail-label">标题</span>
+            <strong>{{ detailTask.title }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">状态</span>
+            <strong>{{ statusText[detailTask.status] }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">优先级</span>
+            <strong>{{ priorityText[detailTask.priority] }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">执行者</span>
+            <strong>{{ getAssigneeName(detailTask.assigneeId) }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">截止时间</span>
+            <strong>{{ detailTask.deadline ? formatDisplayDate(detailTask.deadline) : '未设置' }}</strong>
+          </div>
+          <div v-if="detailTask.description" class="detail-item detail-item-full">
+            <span class="detail-label">描述</span>
+            <p>{{ detailTask.description }}</p>
+          </div>
+          <div class="detail-item detail-item-full">
+            <span class="detail-label">前置任务</span>
+            <div class="dependency-list">
+              <span
+                v-for="dependency in detailTask.predecessors || []"
+                :key="dependency.taskId"
+                class="dependency-chip"
+                :class="{ 'dependency-warning-chip': dependency.status !== 'DONE' }"
+              >
+                {{ dependency.title }} · {{ statusText[dependency.status] }}
+              </span>
+              <span v-if="!detailTask.predecessors?.length" class="empty-inline">无前置任务</span>
+            </div>
+          </div>
+          <div class="detail-item detail-item-full">
+            <span class="detail-label">后继任务</span>
+            <div class="dependency-list">
+              <span
+                v-for="dependency in detailTask.successors || []"
+                :key="dependency.taskId"
+                class="dependency-chip"
+              >
+                {{ dependency.title }} · {{ statusText[dependency.status] }}
+              </span>
+              <span v-if="!detailTask.successors?.length" class="empty-inline">无后继任务</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="secondary-btn" type="button" @click="closeTaskDetailDialog">关闭</button>
+        </div>
       </div>
     </div>
 
@@ -468,6 +494,7 @@ const deletingMemberId = ref<number | null>(null);
 const updatingTaskStatusId = ref<number | null>(null);
 const deletingTaskId = ref<number | null>(null);
 const editingTaskId = ref<number | null>(null);
+const detailTask = ref<Task | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 const currentUserId = Number(localStorage.getItem('userId') || 0);
@@ -520,7 +547,6 @@ const priorityText: Record<Task['priority'], string> = {
 
 const currentTeam = computed(() => teams.value.find((team) => team.teamId === teamId));
 const currentTeamName = computed(() => currentTeam.value?.teamName || `团队 ${teamId}`);
-const currentUserMember = computed(() => members.value.find((member) => member.userId === currentUserId));
 const currentRoleText = computed(() => {
   if (!currentTeam.value) return '加载中';
   return roleText[currentTeam.value.role];
@@ -530,47 +556,10 @@ const canManageTeamTasks = computed(() => {
   return role === 'OWNER' || role === 'ADMIN';
 });
 const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER' || currentTeam.value?.role === 'ADMIN');
-const canSubmitMemberChanges = computed(() => currentTeam.value?.role === 'OWNER');
 const dependencyCandidates = computed(() => tasks.value.filter((task) => task.teamId === teamId));
 const editDependencyCandidates = computed(() =>
   tasks.value.filter((task) => task.teamId === teamId && task.id !== editingTaskId.value),
 );
-const teamTaskAccessText = computed(() => {
-  const role = currentTeam.value?.role;
-  if (role === 'OWNER') return 'Owner 可以管理成员、角色和全部团队任务';
-  if (role === 'ADMIN') return 'Admin 按需求应能管理成员和任务；当前后端成员管理仍限制 Owner';
-  if (role === 'MEMBER') return 'Member 只能查看团队任务，并修改分配给自己的任务状态';
-  return '正在读取团队角色';
-});
-const roleCapabilities = computed(() => {
-  const role = currentTeam.value?.role;
-  if (role === 'OWNER') {
-    return ['添加成员', '调整成员角色', '移除成员', '解散团队', '创建团队任务', '编辑/删除团队任务'];
-  }
-  if (role === 'ADMIN') {
-    return ['查看成员', '成员管理入口', '退出团队入口', '创建团队任务', '编辑团队任务', '删除团队任务', '分配执行者'];
-  }
-  if (role === 'MEMBER') {
-    return ['查看成员', '退出团队入口', '查看团队任务', '修改自己负责任务的状态'];
-  }
-  return ['加载权限中'];
-});
-const memberManageHintText = computed(() => {
-  if (currentTeam.value?.role === 'OWNER') return 'Owner 可以按用户名添加成员、调整角色或移除成员';
-  return '按需求 Admin 也应管理成员；当前后端接口仍限制 Owner 提交';
-});
-const memberRuleTipText = computed(() => {
-  if (canSubmitMemberChanges.value) {
-    return '后端会校验 Owner 权限；Owner 不能移除自己或团队拥有者。';
-  }
-  return '当前后端成员管理接口仍会对 Admin 返回无权限，前端先展示管理入口并禁用提交。';
-});
-const lifecycleHintText = computed(() => {
-  if (currentTeam.value?.role === 'OWNER') {
-    return 'Owner 不能直接退出；当前后端提供解散团队能力';
-  }
-  return '成员或管理员离开后，其未完成任务会回到未分配状态';
-});
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createFormError = computed(() => {
   if (!createForm.title) return '';
@@ -660,25 +649,6 @@ const getTaskRelationClass = (task: Task) => {
   if (!task.assigneeId) return 'relation-pill-empty';
   return 'relation-pill-other';
 };
-const getTaskRuleText = (task: Task) => {
-  if (task.blockedByUnfinishedDependencies) {
-    return '该任务存在未完成前置任务，后端会阻止它被标记为已完成。';
-  }
-
-  if (canManageTeamTasks.value) {
-    return '你可以编辑任务信息、调整执行者、修改状态或删除该任务。';
-  }
-
-  if (isAssignedToCurrentUser(task)) {
-    return '你是该任务执行者，后端仅允许你修改任务状态。';
-  }
-
-  return '你可以查看该任务，但后端不会允许你修改它。';
-};
-const getDependencySummary = (dependencies: Task['predecessors'] | Task['successors'], emptyText: string) => {
-  if (!dependencies || dependencies.length === 0) return emptyText;
-  return dependencies.map((item) => `${item.title}（${statusText[item.status]}）`).join('、');
-};
 const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
 const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
 const isMemberBusy = (userId: number) => isUpdatingMember(userId) || isDeletingMember(userId);
@@ -689,7 +659,7 @@ const canRemoveMember = (member: TeamMember) =>
 
 const leaveCurrentTeam = async () => {
   if (currentTeam.value?.role === 'OWNER') {
-    showNotice('Owner 不能直接退出团队，请使用解散团队入口。');
+    showNotice('请使用解散团队入口。');
     return;
   }
 
@@ -904,6 +874,19 @@ const updateTaskStatus = async (task: Task, status: string) => {
   } finally {
     updatingTaskStatusId.value = null;
   }
+};
+
+const openTaskDetailDialog = async (taskId: number) => {
+  try {
+    detailTask.value = await taskApi.getTaskById(taskId);
+  } catch (error) {
+    console.error('加载任务详情失败', error);
+    showNotice(getApiErrorMessage(error, '任务详情加载失败'));
+  }
+};
+
+const closeTaskDetailDialog = () => {
+  detailTask.value = null;
 };
 
 const openEditDialog = async (task: Task) => {
@@ -1567,6 +1550,62 @@ textarea {
   margin-bottom: 16px;
 }
 
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.detail-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #e5edf7;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.detail-item-full {
+  grid-column: 1 / -1;
+}
+
+.detail-label {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dependency-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dependency-chip,
+.empty-inline {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dependency-chip {
+  background: #eef6ff;
+  color: #1d4ed8;
+}
+
+.dependency-warning-chip {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.empty-inline {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
 .toast-message {
   position: fixed;
   right: 20px;
@@ -1612,6 +1651,10 @@ textarea {
   }
 
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-grid {
     grid-template-columns: 1fr;
   }
 
