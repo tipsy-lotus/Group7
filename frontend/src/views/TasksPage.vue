@@ -260,6 +260,25 @@
             {{ createDeadlineError || '截止时间不能为空，且不能早于当前时间。' }}
           </p>
 
+          <div class="dependency-box">
+            <div class="dependency-heading">
+              <span>前置任务依赖</span>
+              <small>{{ createDependencyIds.length }} 个已选</small>
+            </div>
+            <p v-if="personalDependencyCandidates.length === 0" class="empty-dependency">暂无可选择的个人任务</p>
+            <template v-else>
+              <label
+                v-for="task in personalDependencyCandidates"
+                :key="task.id"
+                class="dependency-option"
+              >
+                <input v-model="createDependencyIds" type="checkbox" :value="task.id" />
+                <span>{{ task.title }}</span>
+                <small>{{ getStatusText(task.status) }}</small>
+              </label>
+            </template>
+          </div>
+
           <button class="primary-btn" type="submit" :disabled="creatingTask">
             {{ creatingTask ? '创建中...' : '创建任务' }}
           </button>
@@ -312,7 +331,7 @@
               <select v-model="editForm.status">
                 <option value="TODO">待办</option>
                 <option value="DOING">进行中</option>
-                <option value="DONE">已完成</option>
+                <option value="DONE" :disabled="editingTaskBlocked">已完成</option>
               </select>
             </label>
 
@@ -336,6 +355,25 @@
               '如截止时间留空，提交后将保持当前截止时间不变；如填写，则不能早于当前时间。'
             }}
           </p>
+
+          <div class="dependency-box">
+            <div class="dependency-heading">
+              <span>前置任务依赖</span>
+              <small>{{ editDependencyIds.length }} 个已选</small>
+            </div>
+            <p v-if="editPersonalDependencyCandidates.length === 0" class="empty-dependency">暂无可选择的个人任务</p>
+            <template v-else>
+              <label
+                v-for="task in editPersonalDependencyCandidates"
+                :key="task.id"
+                class="dependency-option"
+              >
+                <input v-model="editDependencyIds" type="checkbox" :value="task.id" />
+                <span>{{ task.title }}</span>
+                <small>{{ getStatusText(task.status) }}</small>
+              </label>
+            </template>
+          </div>
 
           <div class="modal-actions">
             <button class="secondary-btn" type="button" @click="closeEditDialog">取消</button>
@@ -387,13 +425,13 @@
             <span class="detail-label">操作规则</span>
             <p>{{ getTaskRuleText(detailTask) }}</p>
           </div>
-          <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
+          <div class="detail-item detail-item-full">
             <span class="detail-label">前置依赖</span>
             <p :class="{ 'dependency-warning': detailTask.blockedByUnfinishedDependencies }">
               {{ getDependencySummary(detailTask.predecessors, '无前置任务') }}
             </p>
           </div>
-          <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
+          <div class="detail-item detail-item-full">
             <span class="detail-label">后继任务</span>
             <p>{{ getDependencySummary(detailTask.successors, '无后继任务') }}</p>
           </div>
@@ -440,6 +478,7 @@ import type { CreateTaskData, Task, TaskListResponse } from '@/types/task';
 const router = useRouter();
 const username = ref(localStorage.getItem('username') || '用户');
 const tasks = ref<Task[]>([]);
+const dependencyCandidateTasks = ref<Task[]>([]);
 const loading = ref(false);
 const creatingTask = ref(false);
 const updatingTask = ref(false);
@@ -450,6 +489,10 @@ const total = ref(0);
 const serverTotalPages = ref(1);
 const editingTaskId = ref<number | null>(null);
 const detailTask = ref<Task | null>(null);
+const createDependencyIds = ref<number[]>([]);
+const editDependencyIds = ref<number[]>([]);
+const originalEditDependencyIds = ref<number[]>([]);
+const editingTaskBlocked = ref(false);
 const noticeMessage = ref('');
 const createPanelExpanded = ref(false);
 const deadlineFloor = ref(getCurrentDatetimeLocal());
@@ -495,6 +538,10 @@ const doingCount = computed(() => tasks.value.filter((task) => task.status === '
 const doneCount = computed(() => tasks.value.filter((task) => task.status === 'DONE').length);
 const personalTaskCount = computed(() => tasks.value.filter((task) => !isTeamTask(task)).length);
 const teamTaskCount = computed(() => tasks.value.filter((task) => isTeamTask(task)).length);
+const personalDependencyCandidates = computed(() => dependencyCandidateTasks.value.filter((task) => !isTeamTask(task)));
+const editPersonalDependencyCandidates = computed(() =>
+  dependencyCandidateTasks.value.filter((task) => !isTeamTask(task) && task.id !== editingTaskId.value),
+);
 const visibleTasks = computed(() => {
   if (filters.scope === 'PERSONAL') {
     return tasks.value.filter((task) => !isTeamTask(task));
@@ -568,12 +615,14 @@ const getAssigneeText = (task: Task) => {
 const isStatusUpdating = (taskId: number) => updatingStatusId.value === taskId;
 
 const getTaskRuleText = (task: Task) => {
-  if (!isTeamTask(task)) {
-    return '个人任务：你可以编辑任务信息、修改状态或删除任务。';
+  if (task.blockedByUnfinishedDependencies) {
+    return isTeamTask(task)
+      ? '团队任务：存在未完成前置任务，当前任务无法开展'
+      : '个人任务：存在未完成前置任务，当前任务无法开展';
   }
 
-  if (task.blockedByUnfinishedDependencies) {
-    return '团队任务：存在未完成前置任务，当前任务无法开展';
+  if (!isTeamTask(task)) {
+    return '个人任务：你可以编辑任务信息、修改状态或删除任务。';
   }
 
   if (task.assigneeId === currentUserId) {
@@ -586,6 +635,18 @@ const getTaskRuleText = (task: Task) => {
 const getDependencySummary = (dependencies: Task['predecessors'] | Task['successors'], emptyText: string) => {
   if (!dependencies || dependencies.length === 0) return emptyText;
   return dependencies.map((item) => `${item.title}（${getStatusText(item.status)}）`).join('、');
+};
+
+const syncTaskDependencies = async (taskId: number, currentIds: number[], nextIds: number[]) => {
+  const current = new Set(currentIds);
+  const next = new Set(nextIds);
+  const toAdd = [...next].filter((id) => !current.has(id));
+  const toRemove = [...current].filter((id) => !next.has(id));
+
+  await Promise.all([
+    ...toAdd.map((dependsOnTaskId) => taskApi.addTaskDependency(taskId, dependsOnTaskId)),
+    ...toRemove.map((dependsOnTaskId) => taskApi.deleteTaskDependency(taskId, dependsOnTaskId)),
+  ]);
 };
 
 const isDeadlinePassed = (value?: string) => {
@@ -650,6 +711,16 @@ const loadTasks = async () => {
   }
 };
 
+const loadDependencyCandidateTasks = async () => {
+  try {
+    const data = await taskApi.getTasks({ page: 1, size: 500 });
+    dependencyCandidateTasks.value = data.tasks;
+  } catch (error) {
+    console.error('加载依赖候选任务失败', error);
+    dependencyCandidateTasks.value = tasks.value;
+  }
+};
+
 const reloadFromFirstPage = () => {
   currentPage.value = 1;
   void loadTasks();
@@ -661,6 +732,7 @@ const resetForm = () => {
   newTask.priority = 'MEDIUM';
   newTask.status = 'TODO';
   newTask.deadline = '';
+  createDependencyIds.value = [];
 };
 
 const toggleCreatePanel = () => {
@@ -674,6 +746,9 @@ const resetEditForm = () => {
   editForm.priority = 'MEDIUM';
   editForm.status = 'TODO';
   editForm.deadline = '';
+  editDependencyIds.value = [];
+  originalEditDependencyIds.value = [];
+  editingTaskBlocked.value = false;
 };
 
 const createNewTask = async () => {
@@ -709,10 +784,12 @@ const createNewTask = async () => {
       deadline: toApiDatetime(newTask.deadline),
     };
 
-    await taskApi.createTask(payload);
+    const createdTask = await taskApi.createTask(payload);
+    await syncTaskDependencies(createdTask.id, [], createDependencyIds.value);
     resetForm();
     createPanelExpanded.value = false;
     await loadTasks();
+    await loadDependencyCandidateTasks();
     showNotice('任务创建成功');
   } catch (error) {
     console.error('创建任务失败', error);
@@ -730,6 +807,7 @@ const updateTaskStatus = async (task: Task, status: string) => {
   try {
     await taskApi.updateTask(task.id, { status: status as Task['status'] });
     task.status = status as Task['status'];
+    void loadDependencyCandidateTasks();
     showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
@@ -740,14 +818,24 @@ const updateTaskStatus = async (task: Task, status: string) => {
   }
 };
 
-const openEditDialog = (task: Task) => {
+const openEditDialog = async (task: Task) => {
   refreshDeadlineFloor();
-  editingTaskId.value = task.id;
-  editForm.title = task.title;
-  editForm.description = task.description || '';
-  editForm.status = task.status;
-  editForm.priority = task.priority;
-  editForm.deadline = toInputDatetime(task.deadline);
+
+  try {
+    const editableTask = await taskApi.getTaskById(task.id);
+    editingTaskId.value = editableTask.id;
+    editForm.title = editableTask.title;
+    editForm.description = editableTask.description || '';
+    editForm.status = editableTask.status;
+    editForm.priority = editableTask.priority;
+    editForm.deadline = toInputDatetime(editableTask.deadline);
+    originalEditDependencyIds.value = editableTask.predecessors?.map((item) => item.taskId) || [];
+    editDependencyIds.value = [...originalEditDependencyIds.value];
+    editingTaskBlocked.value = Boolean(editableTask.blockedByUnfinishedDependencies);
+  } catch (error) {
+    console.error('获取任务详情失败', error);
+    showNotice(getApiErrorMessage(error, '获取任务详情失败'));
+  }
 };
 
 const closeEditDialog = () => {
@@ -789,15 +877,19 @@ const submitEditTask = async () => {
   updatingTask.value = true;
 
   try {
-    await taskApi.updateTask(editingTaskId.value, {
+    const taskId = editingTaskId.value;
+
+    await taskApi.updateTask(taskId, {
       title: editForm.title,
       description: editForm.description || undefined,
       status: editForm.status,
       priority: editForm.priority,
       deadline: toApiDatetime(editForm.deadline),
     });
+    await syncTaskDependencies(taskId, originalEditDependencyIds.value, editDependencyIds.value);
     closeEditDialog();
     await loadTasks();
+    await loadDependencyCandidateTasks();
     showNotice('任务更新成功');
   } catch (error) {
     console.error('更新任务失败', error);
@@ -820,6 +912,7 @@ const deleteTask = async (id: number) => {
     }
 
     await loadTasks();
+    await loadDependencyCandidateTasks();
     showNotice('任务删除成功');
   } catch (error) {
     console.error('删除任务失败', error);
@@ -859,6 +952,7 @@ const handleLogout = async () => {
 onMounted(() => {
   refreshDeadlineFloor();
   void loadTasks();
+  void loadDependencyCandidateTasks();
 });
 </script>
 
@@ -1465,6 +1559,52 @@ textarea {
   font-weight: 600;
 }
 
+.dependency-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: #f8fbff;
+}
+
+.dependency-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #334155;
+  font-weight: 700;
+}
+
+.dependency-heading small,
+.dependency-option small,
+.empty-dependency {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.dependency-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+}
+
+.dependency-option input {
+  width: auto;
+}
+
+.empty-dependency {
+  margin: 0;
+}
+
 .toast-message {
   position: fixed;
   right: 20px;
@@ -1532,6 +1672,14 @@ textarea {
 
   .detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dependency-option {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .dependency-option small {
+    grid-column: 2;
   }
 }
 </style>
