@@ -55,10 +55,12 @@ Group7/
 ### 1. 克隆项目
 ```bash
 git clone git@codehub.devcloud.cn-north-4.huaweicloud.com:00831f70a47b4c1d88303ea1896ef7c4/Group7.git
+>>>>>>> develop
 cd Group7
 ```
 
 ### 2. 启动后端
+
 进入后端目录：
 ```bash
 cd backend
@@ -90,6 +92,7 @@ npm install
 ```bash
 npm run dev
 ```
+
 前端默认运行在 `http://localhost:5173`
 
 ### 4. 数据库配置
