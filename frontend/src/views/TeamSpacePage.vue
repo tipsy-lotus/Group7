@@ -4,7 +4,6 @@
       <div class="hero-copy">
         <p class="eyebrow">团队空间</p>
         <h1>{{ currentTeamName }}</h1>
-        <p class="hero-subtitle">查看团队成员、角色和当前团队下的任务。</p>
       </div>
 
       <div class="header-actions">
@@ -17,25 +16,28 @@
       <article class="stat-card">
         <span class="stat-label">我的角色</span>
         <strong class="stat-value stat-value-text">{{ currentRoleText }}</strong>
-        <span class="stat-note">后续操作会根据角色控制入口</span>
       </article>
       <article class="stat-card">
         <span class="stat-label">团队成员</span>
         <strong class="stat-value">{{ members.length }}</strong>
-        <span class="stat-note">当前团队可协作用户数</span>
       </article>
       <article class="stat-card">
         <span class="stat-label">团队任务</span>
         <strong class="stat-value">{{ totalTasks }}</strong>
-        <span class="stat-note">团队空间内的全部任务</span>
+      </article>
+      <article class="stat-card action-card">
+        <span class="stat-label">团队操作</span>
+        <button v-if="currentTeam?.role === 'OWNER'" class="danger-btn" type="button" @click="dissolveCurrentTeam">
+          解散团队
+        </button>
+        <button v-else class="secondary-btn" type="button" @click="leaveCurrentTeam">退出团队</button>
       </article>
     </section>
 
-    <section class="panel">
+    <section class="panel member-panel">
       <div class="section-title">
         <h2>成员列表</h2>
         <div class="section-actions">
-          <span v-if="canManageMembers" class="section-note">拥有者可以添加成员并调整角色</span>
           <button class="secondary-btn" type="button" :disabled="loadingMembers" @click="loadMembers">
             {{ loadingMembers ? '刷新中...' : '刷新成员' }}
           </button>
@@ -51,13 +53,15 @@
           <input
             v-model.trim="memberForm.username"
             type="text"
+            pattern="[A-Za-z0-9_]{4,20}"
+            maxlength="20"
             placeholder="请输入完整用户名"
-            :disabled="addingMember"
+            :disabled="addingMember || !canManageMembers"
             required
           />
         </label>
 
-        <button class="primary-btn" type="submit" :disabled="addingMember">
+        <button class="primary-btn" type="submit" :disabled="addingMember || !canManageMembers">
           {{ addingMember ? '添加中...' : '添加成员' }}
         </button>
       </form>
@@ -79,7 +83,7 @@
               v-if="canPromoteMember(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isUpdatingMember(member.userId)"
+              :disabled="isMemberBusy(member.userId) || !canManageMembers"
               @click="updateMemberRole(member, 'ADMIN')"
             >
               设为管理员
@@ -88,29 +92,28 @@
               v-if="canDemoteAdmin(member)"
               class="secondary-btn"
               type="button"
-              :disabled="isUpdatingMember(member.userId)"
+              :disabled="isMemberBusy(member.userId) || !canManageMembers"
               @click="updateMemberRole(member, 'MEMBER')"
             >
               设为成员
             </button>
             <button
-              v-if="canDeleteMember(member)"
+              v-if="canRemoveMember(member)"
               class="danger-btn"
               type="button"
-              :disabled="isDeletingMember(member.userId)"
-              @click="deleteMember(member)"
+              :disabled="isMemberBusy(member.userId) || !canManageMembers"
+              @click="removeMember(member)"
             >
-              删除
+              {{ isDeletingMember(member.userId) ? '移除中...' : '移除' }}
             </button>
           </div>
         </article>
       </div>
     </section>
 
-    <section v-if="canManageTeamTasks" class="panel">
+    <section v-if="canManageTeamTasks" class="panel create-task-panel">
       <div class="section-title">
         <h2>创建团队任务</h2>
-        <span class="section-note">仅拥有者和管理员可以创建并分配团队任务</span>
       </div>
 
       <form class="task-form" @submit.prevent="createTeamTask">
@@ -160,10 +163,9 @@
           <label class="field-group">
             <span class="field-label">
               执行者
-              <span class="required-mark">*</span>
             </span>
-            <select v-model.number="createForm.assigneeId" :disabled="creatingTask" required>
-              <option :value="null">请选择成员</option>
+            <select v-model.number="createForm.assigneeId" :disabled="creatingTask">
+              <option :value="null">未分配</option>
               <option v-for="member in members" :key="member.userId" :value="member.userId">
                 {{ member.username }}
               </option>
@@ -186,8 +188,20 @@
           </label>
         </div>
 
-        <p class="form-tip" :class="{ 'form-error': Boolean(createFormError) }">
-          {{ createFormError || '团队任务需要标题、执行者和有效截止时间。' }}
+        <div class="dependency-box">
+          <div class="dependency-heading">
+            <strong>前置任务依赖</strong>
+          </div>
+          <p v-if="dependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
+          <label v-for="task in dependencyCandidates" :key="task.id" class="dependency-option">
+            <input v-model="createDependencyIds" type="checkbox" :value="task.id" :disabled="creatingTask" />
+            <span>{{ task.title }}</span>
+            <small>{{ getAssigneeName(task.assigneeId) }} · {{ statusText[task.status] }}</small>
+          </label>
+        </div>
+
+        <p v-if="createFormError" class="form-tip form-error">
+          {{ createFormError }}
         </p>
 
         <div class="form-actions">
@@ -196,6 +210,12 @@
           </button>
         </div>
       </form>
+    </section>
+
+    <section v-else class="panel permission-callout">
+      <div>
+        <h2>团队任务管理受限</h2>
+      </div>
     </section>
 
     <section class="panel">
@@ -210,7 +230,15 @@
       <p v-else-if="tasks.length === 0" class="empty-state">当前团队还没有任务。</p>
 
       <div v-else class="task-list">
-        <article v-for="task in tasks" :key="task.id" class="task-card">
+        <article
+          v-for="task in tasks"
+          :key="task.id"
+          class="task-card"
+          :class="{
+            'task-card-assigned': isAssignedToCurrentUser(task),
+            'task-card-unassigned': !task.assigneeId,
+          }"
+        >
           <div class="task-card-top">
             <div>
               <h3>{{ task.title }}</h3>
@@ -226,6 +254,9 @@
               {{ priorityText[task.priority] }}
             </span>
             <span>执行者：{{ getAssigneeName(task.assigneeId) }}</span>
+            <span class="relation-pill" :class="getTaskRelationClass(task)">
+              {{ getTaskRelationText(task) }}
+            </span>
             <span v-if="task.deadline">截止：{{ formatDisplayDate(task.deadline) }}</span>
           </div>
 
@@ -234,16 +265,22 @@
               v-if="canUpdateStatus(task)"
               :value="task.status"
               class="status-select"
+              :disabled="isTaskStatusUpdating(task.id)"
               @change="updateTaskStatus(task, ($event.target as HTMLSelectElement).value)"
             >
               <option value="TODO">待办</option>
               <option value="DOING">进行中</option>
-              <option value="DONE">已完成</option>
+              <option value="DONE" :disabled="Boolean(task.blockedByUnfinishedDependencies)">已完成</option>
             </select>
+            <span v-if="isTaskStatusUpdating(task.id)" class="task-limit-note">状态更新中...</span>
+            <button class="secondary-btn" type="button" @click="openTaskDetailDialog(task.id)">
+              查看详情
+            </button>
             <button
               v-if="canManageTeamTasks"
               class="secondary-btn"
               type="button"
+              :disabled="updatingTask || isTaskDeleting(task.id)"
               @click="openEditDialog(task)"
             >
               编辑
@@ -252,9 +289,10 @@
               v-if="canManageTeamTasks"
               class="danger-btn"
               type="button"
+              :disabled="isTaskDeleting(task.id)"
               @click="deleteTeamTask(task.id)"
             >
-              删除
+              {{ isTaskDeleting(task.id) ? '删除中...' : '删除' }}
             </button>
           </div>
         </article>
@@ -297,7 +335,7 @@
               <select v-model="editForm.status">
                 <option value="TODO">待办</option>
                 <option value="DOING">进行中</option>
-                <option value="DONE">已完成</option>
+                <option value="DONE" :disabled="editingTaskBlocked">已完成</option>
               </select>
             </label>
 
@@ -322,8 +360,20 @@
             </label>
           </div>
 
-          <p class="form-tip" :class="{ 'form-error': Boolean(editFormError) }">
-            {{ editFormError || '保存后团队任务信息会同步更新。' }}
+          <div class="dependency-box">
+            <div class="dependency-heading">
+              <strong>前置任务依赖</strong>
+            </div>
+            <p v-if="editDependencyCandidates.length === 0" class="form-tip">暂无可选前置任务。</p>
+            <label v-for="task in editDependencyCandidates" :key="task.id" class="dependency-option">
+              <input v-model="editDependencyIds" type="checkbox" :value="task.id" :disabled="updatingTask" />
+              <span>{{ task.title }}</span>
+              <small>{{ getAssigneeName(task.assigneeId) }} · {{ statusText[task.status] }}</small>
+            </label>
+          </div>
+
+          <p v-if="editFormError" class="form-tip form-error">
+            {{ editFormError }}
           </p>
 
           <div class="modal-actions">
@@ -333,6 +383,73 @@
             </button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div v-if="detailTask" class="modal-mask" @click.self="closeTaskDetailDialog">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>任务详情</h3>
+          <button class="icon-btn" type="button" @click="closeTaskDetailDialog">×</button>
+        </div>
+
+        <div class="detail-grid">
+          <div class="detail-item detail-item-full">
+            <span class="detail-label">标题</span>
+            <strong>{{ detailTask.title }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">状态</span>
+            <strong>{{ statusText[detailTask.status] }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">优先级</span>
+            <strong>{{ priorityText[detailTask.priority] }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">执行者</span>
+            <strong>{{ getAssigneeName(detailTask.assigneeId) }}</strong>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">截止时间</span>
+            <strong>{{ detailTask.deadline ? formatDisplayDate(detailTask.deadline) : '未设置' }}</strong>
+          </div>
+          <div v-if="detailTask.description" class="detail-item detail-item-full">
+            <span class="detail-label">描述</span>
+            <p>{{ detailTask.description }}</p>
+          </div>
+          <div class="detail-item detail-item-full">
+            <span class="detail-label">前置任务</span>
+            <div class="dependency-list">
+              <span
+                v-for="dependency in detailTask.predecessors || []"
+                :key="dependency.taskId"
+                class="dependency-chip"
+                :class="{ 'dependency-warning-chip': dependency.status !== 'DONE' }"
+              >
+                {{ dependency.title }} · {{ statusText[dependency.status] }}
+              </span>
+              <span v-if="!detailTask.predecessors?.length" class="empty-inline">无前置任务</span>
+            </div>
+          </div>
+          <div class="detail-item detail-item-full">
+            <span class="detail-label">后继任务</span>
+            <div class="dependency-list">
+              <span
+                v-for="dependency in detailTask.successors || []"
+                :key="dependency.taskId"
+                class="dependency-chip"
+              >
+                {{ dependency.title }} · {{ statusText[dependency.status] }}
+              </span>
+              <span v-if="!detailTask.successors?.length" class="empty-inline">无后继任务</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button class="secondary-btn" type="button" @click="closeTaskDetailDialog">关闭</button>
+        </div>
       </div>
     </div>
 
@@ -363,10 +480,17 @@ const creatingTask = ref(false);
 const updatingTask = ref(false);
 const updatingMemberId = ref<number | null>(null);
 const deletingMemberId = ref<number | null>(null);
+const updatingTaskStatusId = ref<number | null>(null);
+const deletingTaskId = ref<number | null>(null);
 const editingTaskId = ref<number | null>(null);
+const detailTask = ref<Task | null>(null);
 const noticeMessage = ref('');
 const deadlineFloor = ref(getCurrentDatetimeLocal());
 const currentUserId = Number(localStorage.getItem('userId') || 0);
+const createDependencyIds = ref<number[]>([]);
+const editDependencyIds = ref<number[]>([]);
+const originalEditDependencyIds = ref<number[]>([]);
+const editingTaskBlocked = ref(false);
 
 const memberForm = reactive({
   username: '',
@@ -420,12 +544,15 @@ const canManageTeamTasks = computed(() => {
   const role = currentTeam.value?.role;
   return role === 'OWNER' || role === 'ADMIN';
 });
-const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER');
+const canManageMembers = computed(() => currentTeam.value?.role === 'OWNER' || currentTeam.value?.role === 'ADMIN');
+const dependencyCandidates = computed(() => tasks.value.filter((task) => task.teamId === teamId));
+const editDependencyCandidates = computed(() =>
+  tasks.value.filter((task) => task.teamId === teamId && task.id !== editingTaskId.value),
+);
 const minDeadlineValue = computed(() => deadlineFloor.value);
 const createFormError = computed(() => {
   if (!createForm.title) return '';
   if (createForm.title.length > 100) return '任务标题不能超过 100 个字符。';
-  if (!createForm.assigneeId) return '请选择任务执行者。';
   if (!createForm.deadline) return '请选择截止时间。';
   if (!isFutureTime(createForm.deadline)) return '截止时间不能早于当前时间。';
   return '';
@@ -451,6 +578,21 @@ const showNotice = (message: string) => {
       noticeMessage.value = '';
     }
   }, 2200);
+};
+
+const getApiErrorMessage = (error: unknown, fallback: string) => {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { message?: unknown } } }).response;
+    if (typeof response?.data?.message === 'string' && response.data.message.trim()) {
+      return response.data.message;
+    }
+  }
+
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+
+  return fallback;
 };
 
 const refreshDeadlineFloor = () => {
@@ -483,19 +625,69 @@ const getAssigneeName = (assigneeId?: number | null) => {
 };
 
 const canUpdateStatus = (task: Task) => canManageTeamTasks.value || task.assigneeId === currentUserId;
+const isAssignedToCurrentUser = (task: Task) => task.assigneeId === currentUserId;
+const isTaskStatusUpdating = (taskId: number) => updatingTaskStatusId.value === taskId;
+const isTaskDeleting = (taskId: number) => deletingTaskId.value === taskId;
+const getTaskRelationText = (task: Task) => {
+  if (isAssignedToCurrentUser(task)) return '分配给我';
+  if (!task.assigneeId) return '未分配';
+  return '他人负责';
+};
+const getTaskRelationClass = (task: Task) => {
+  if (isAssignedToCurrentUser(task)) return 'relation-pill-mine';
+  if (!task.assigneeId) return 'relation-pill-empty';
+  return 'relation-pill-other';
+};
 const isUpdatingMember = (userId: number) => updatingMemberId.value === userId;
 const isDeletingMember = (userId: number) => deletingMemberId.value === userId;
+const isMemberBusy = (userId: number) => isUpdatingMember(userId) || isDeletingMember(userId);
 const canPromoteMember = (member: TeamMember) => canManageMembers.value && member.role === 'MEMBER';
 const canDemoteAdmin = (member: TeamMember) => canManageMembers.value && member.role === 'ADMIN';
-const canDeleteMember = (member: TeamMember) =>
+const canRemoveMember = (member: TeamMember) =>
   canManageMembers.value && member.role !== 'OWNER' && member.userId !== currentUserId;
+
+const leaveCurrentTeam = async () => {
+  if (currentTeam.value?.role === 'OWNER') {
+    showNotice('请使用解散团队入口。');
+    return;
+  }
+
+  if (!window.confirm('确定退出该团队吗？你负责的未完成团队任务会变为未分配。')) {
+    return;
+  }
+
+  try {
+    await teamApi.leaveTeam(teamId);
+    showNotice('已退出团队，未完成任务已交回未分配状态');
+    await router.push('/teams');
+  } catch (error) {
+    console.error('退出团队失败', error);
+    showNotice(getApiErrorMessage(error, '退出团队失败'));
+  }
+};
+
+const dissolveCurrentTeam = async () => {
+  if (!window.confirm('确定解散该团队吗？团队历史数据会保留，但成员将不能继续访问该团队空间。')) {
+    return;
+  }
+
+  try {
+    await teamApi.dissolveTeam(teamId);
+    showNotice('团队已解散');
+    await router.push('/teams');
+  } catch (error) {
+    console.error('解散团队失败', error);
+    showNotice(getApiErrorMessage(error, '解散团队失败'));
+  }
+};
+
 
 const loadTeamProfile = async () => {
   try {
     teams.value = await teamApi.getMyTeams();
   } catch (error) {
     console.error('加载团队信息失败', error);
-    showNotice('团队信息加载失败');
+    showNotice(getApiErrorMessage(error, '团队信息加载失败'));
   }
 };
 
@@ -507,7 +699,7 @@ const loadMembers = async () => {
   } catch (error) {
     console.error('加载团队成员失败', error);
     members.value = [];
-    showNotice('成员加载失败');
+    showNotice(getApiErrorMessage(error, '成员加载失败'));
   } finally {
     loadingMembers.value = false;
   }
@@ -524,7 +716,7 @@ const loadTasks = async () => {
     console.error('加载团队任务失败', error);
     tasks.value = [];
     totalTasks.value = 0;
-    showNotice('任务加载失败');
+    showNotice(getApiErrorMessage(error, '任务加载失败'));
   } finally {
     loadingTasks.value = false;
   }
@@ -533,40 +725,44 @@ const loadTasks = async () => {
 const addMember = async () => {
   if (addingMember.value) return;
 
-  if (!memberForm.username) {
-    showNotice('请输入完整用户名');
+  const username = memberForm.username.trim();
+
+  if (!/^[A-Za-z0-9_]{4,20}$/.test(username)) {
+    showNotice('请输入 4-20 位用户名，仅支持字母、数字和下划线');
     return;
   }
 
   addingMember.value = true;
 
   try {
-    await teamApi.addTeamMember(teamId, { username: memberForm.username });
+    await teamApi.addTeamMember(teamId, { username });
     memberForm.username = '';
     await loadMembers();
     showNotice('成员添加成功');
   } catch (error) {
     console.error('添加团队成员失败', error);
+    showNotice(getApiErrorMessage(error, '添加团队成员失败'));
   } finally {
     addingMember.value = false;
   }
 };
 
-const deleteMember = async (member: TeamMember) => {
-  if (deletingMemberId.value !== null) return;
+const removeMember = async (member: TeamMember) => {
+  if (updatingMemberId.value !== null || deletingMemberId.value !== null) return;
 
-  if (!window.confirm(`确定要从团队中删除成员 ${member.username} 吗？`)) {
+  if (!window.confirm(`确定要将 ${member.username} 移出团队吗？`)) {
     return;
   }
 
   deletingMemberId.value = member.userId;
 
   try {
-    await teamApi.deleteTeamMember(teamId, member.userId);
+    await teamApi.removeTeamMember(teamId, member.userId);
     await Promise.all([loadMembers(), loadTasks()]);
-    showNotice('成员已删除');
+    showNotice('成员已移出团队');
   } catch (error) {
-    console.error('删除团队成员失败', error);
+    console.error('移除团队成员失败', error);
+    showNotice(getApiErrorMessage(error, '移除团队成员失败'));
   } finally {
     deletingMemberId.value = null;
   }
@@ -583,9 +779,22 @@ const updateMemberRole = async (member: TeamMember, role: Extract<TeamRole, 'ADM
     showNotice('成员角色已更新');
   } catch (error) {
     console.error('更新成员角色失败', error);
+    showNotice(getApiErrorMessage(error, '更新成员角色失败'));
   } finally {
     updatingMemberId.value = null;
   }
+};
+
+const syncTaskDependencies = async (taskId: number, currentIds: number[], nextIds: number[]) => {
+  const current = new Set(currentIds);
+  const next = new Set(nextIds);
+  const toAdd = [...next].filter((id) => !current.has(id));
+  const toRemove = [...current].filter((id) => !next.has(id));
+
+  await Promise.all([
+    ...toAdd.map((dependsOnTaskId) => taskApi.addTaskDependency(taskId, dependsOnTaskId)),
+    ...toRemove.map((dependsOnTaskId) => taskApi.deleteTaskDependency(taskId, dependsOnTaskId)),
+  ]);
 };
 
 const resetCreateForm = () => {
@@ -596,6 +805,7 @@ const resetCreateForm = () => {
   createForm.deadline = '';
   createForm.teamId = teamId;
   createForm.assigneeId = null;
+  createDependencyIds.value = [];
 };
 
 const createTeamTask = async () => {
@@ -611,7 +821,8 @@ const createTeamTask = async () => {
   creatingTask.value = true;
 
   try {
-    await taskApi.createTask({
+    const selectedDependencyCount = createDependencyIds.value.length;
+    const createdTask = await taskApi.createTask({
       title: createForm.title,
       description: createForm.description || undefined,
       status: createForm.status,
@@ -620,41 +831,82 @@ const createTeamTask = async () => {
       teamId,
       assigneeId: createForm.assigneeId,
     });
+    await syncTaskDependencies(createdTask.id, [], createDependencyIds.value);
     resetCreateForm();
     await loadTasks();
-    showNotice('团队任务创建成功');
+    showNotice(
+      selectedDependencyCount > 0
+        ? '团队任务创建成功，前置依赖已保存'
+        : '团队任务创建成功',
+    );
   } catch (error) {
     console.error('创建团队任务失败', error);
+    showNotice(getApiErrorMessage(error, '创建团队任务失败'));
   } finally {
     creatingTask.value = false;
   }
 };
 
 const updateTaskStatus = async (task: Task, status: string) => {
+  if (task.status === status || updatingTaskStatusId.value !== null) return;
+
+  updatingTaskStatusId.value = task.id;
+
   try {
-    await taskApi.updateTask(task.id, { status: status as Task['status'] });
-    task.status = status as Task['status'];
+    const updatedTask = await taskApi.updateTask(task.id, { status: status as Task['status'] });
+    Object.assign(task, updatedTask);
     showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
+    showNotice(getApiErrorMessage(error, '更新任务状态失败'));
     await loadTasks();
+  } finally {
+    updatingTaskStatusId.value = null;
   }
 };
 
-const openEditDialog = (task: Task) => {
+const openTaskDetailDialog = async (taskId: number) => {
+  try {
+    detailTask.value = await taskApi.getTaskById(taskId);
+  } catch (error) {
+    console.error('加载任务详情失败', error);
+    showNotice(getApiErrorMessage(error, '任务详情加载失败'));
+  }
+};
+
+const closeTaskDetailDialog = () => {
+  detailTask.value = null;
+};
+
+const openEditDialog = async (task: Task) => {
   refreshDeadlineFloor();
+  let editableTask = task;
+
+  try {
+    editableTask = await taskApi.getTaskById(task.id);
+  } catch (error) {
+    console.error('加载任务依赖详情失败', error);
+    showNotice(getApiErrorMessage(error, '任务详情加载失败，已使用列表数据'));
+  }
+
   editingTaskId.value = task.id;
-  editForm.title = task.title;
-  editForm.description = task.description || '';
-  editForm.status = task.status;
-  editForm.priority = task.priority;
-  editForm.deadline = toInputDatetime(task.deadline);
+  editForm.title = editableTask.title;
+  editForm.description = editableTask.description || '';
+  editForm.status = editableTask.status;
+  editForm.priority = editableTask.priority;
+  editForm.deadline = toInputDatetime(editableTask.deadline);
   editForm.teamId = teamId;
-  editForm.assigneeId = task.assigneeId || null;
+  editForm.assigneeId = editableTask.assigneeId || null;
+  editingTaskBlocked.value = Boolean(editableTask.blockedByUnfinishedDependencies);
+  originalEditDependencyIds.value = editableTask.predecessors?.map((item) => item.taskId) || [];
+  editDependencyIds.value = [...originalEditDependencyIds.value];
 };
 
 const closeEditDialog = () => {
   editingTaskId.value = null;
+  editingTaskBlocked.value = false;
+  originalEditDependencyIds.value = [];
+  editDependencyIds.value = [];
 };
 
 const submitEditTask = async () => {
@@ -670,7 +922,8 @@ const submitEditTask = async () => {
   updatingTask.value = true;
 
   try {
-    await taskApi.updateTask(editingTaskId.value, {
+    const taskId = editingTaskId.value;
+    await taskApi.updateTask(taskId, {
       title: editForm.title,
       description: editForm.description || undefined,
       status: editForm.status,
@@ -678,20 +931,38 @@ const submitEditTask = async () => {
       deadline: toApiDatetime(editForm.deadline),
       assigneeId: editForm.assigneeId,
     });
+    await syncTaskDependencies(taskId, originalEditDependencyIds.value, editDependencyIds.value);
     closeEditDialog();
     await loadTasks();
-    showNotice('团队任务已更新');
+    showNotice(
+      editDependencyIds.value.length > 0
+        ? '团队任务和前置依赖已更新'
+        : '团队任务已更新',
+    );
   } catch (error) {
     console.error('更新团队任务失败', error);
+    showNotice(getApiErrorMessage(error, '更新团队任务失败'));
   } finally {
     updatingTask.value = false;
   }
 };
 
 const deleteTeamTask = async (taskId: number) => {
-  if (!window.confirm('确定要删除这个团队任务吗？')) {
+  if (deletingTaskId.value !== null) return;
+
+  const task = tasks.value.find((item) => item.id === taskId);
+  const taskName = task?.title || `任务 ${taskId}`;
+  const assigneeName = getAssigneeName(task?.assigneeId);
+
+  if (
+    !window.confirm(
+      `确定要删除「${taskName}」吗？当前执行者：${assigneeName}。\n删除后应清理该任务相关依赖关系，后继任务保留。`,
+    )
+  ) {
     return;
   }
+
+  deletingTaskId.value = taskId;
 
   try {
     await taskApi.deleteTask(taskId);
@@ -699,6 +970,9 @@ const deleteTeamTask = async (taskId: number) => {
     showNotice('团队任务已删除');
   } catch (error) {
     console.error('删除团队任务失败', error);
+    showNotice(getApiErrorMessage(error, '删除团队任务失败'));
+  } finally {
+    deletingTaskId.value = null;
   }
 };
 
@@ -725,7 +999,7 @@ onMounted(async () => {
 .page-header,
 .panel,
 .stats-grid {
-  width: min(100%, 960px);
+  width: min(100%, 1120px);
   margin: 0 auto 20px;
 }
 
@@ -750,21 +1024,13 @@ onMounted(async () => {
   letter-spacing: 0.12em;
 }
 
-.hero-subtitle,
-.stat-note,
 .stat-label,
 .meta-row,
-.section-note,
 .field-label,
 .form-tip,
 .member-card p,
 .task-card p {
   color: #64748b;
-}
-
-.hero-subtitle {
-  margin: 0;
-  font-size: 15px;
 }
 
 .header-actions,
@@ -804,26 +1070,28 @@ p {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr;
+  gap: 12px;
 }
 
 .stat-card,
 .panel {
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e5edf7;
+  box-shadow: 0 16px 42px rgba(15, 23, 42, 0.06);
 }
 
 .stat-card {
   display: grid;
-  gap: 8px;
-  padding: 20px;
-  border-radius: 22px;
+  align-content: center;
+  gap: 10px;
+  min-height: 116px;
+  padding: 18px;
+  border-radius: 18px;
 }
 
 .stat-value {
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1;
   color: #0f172a;
 }
@@ -834,8 +1102,37 @@ p {
 
 .panel {
   backdrop-filter: blur(10px);
-  border-radius: 24px;
-  padding: 24px;
+  border-radius: 18px;
+  padding: 22px;
+}
+
+.permission-callout {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-color: #bfdbfe;
+  background: rgba(239, 246, 255, 0.92);
+}
+
+.permission-callout p {
+  margin-top: 8px;
+  color: #475569;
+}
+
+.action-card {
+  align-content: stretch;
+}
+
+.action-card .secondary-btn,
+.action-card .danger-btn {
+  width: 100%;
+  align-self: end;
+  justify-content: center;
+}
+
+.member-panel,
+.create-task-panel {
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .task-form {
@@ -922,6 +1219,48 @@ textarea {
   justify-content: flex-end;
 }
 
+.dependency-box {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #dbeafe;
+  border-radius: 16px;
+  background: #f8fbff;
+}
+
+.dependency-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: #475569;
+  font-size: 13px;
+}
+
+.dependency-heading strong {
+  color: #0f172a;
+  font-size: 14px;
+}
+
+.dependency-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #e5edf7;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.dependency-option input {
+  width: auto;
+}
+
+.dependency-option small {
+  color: #64748b;
+}
+
 .member-list,
 .task-list {
   display: grid;
@@ -934,6 +1273,21 @@ textarea {
   border-radius: 18px;
   padding: 18px;
   background: #fff;
+}
+
+.task-card {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.task-card-assigned {
+  border-color: #93c5fd;
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.08);
+}
+
+.task-card-unassigned {
+  border-style: dashed;
 }
 
 .member-card {
@@ -959,13 +1313,25 @@ textarea {
   min-width: 120px;
 }
 
+.task-limit-note {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .member-actions {
   gap: 10px;
 }
 
 .role-pill,
 .status-pill,
-.badge {
+.badge,
+.relation-pill {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
@@ -981,6 +1347,25 @@ textarea {
 
 .badge {
   padding: 4px 10px;
+}
+
+.relation-pill {
+  padding: 4px 10px;
+}
+
+.relation-pill-mine {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.relation-pill-empty {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.relation-pill-other {
+  background: #f8fafc;
+  color: #64748b;
 }
 
 .role-pill-owner,
@@ -1095,6 +1480,62 @@ textarea {
   margin-bottom: 16px;
 }
 
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.detail-item {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #e5edf7;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.detail-item-full {
+  grid-column: 1 / -1;
+}
+
+.detail-label {
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dependency-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dependency-chip,
+.empty-inline {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dependency-chip {
+  background: #eef6ff;
+  color: #1d4ed8;
+}
+
+.dependency-warning-chip {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.empty-inline {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
 .toast-message {
   position: fixed;
   right: 20px;
@@ -1134,7 +1575,15 @@ textarea {
     grid-template-columns: 1fr;
   }
 
+  .dependency-option {
+    grid-template-columns: 1fr;
+  }
+
   .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-grid {
     grid-template-columns: 1fr;
   }
 

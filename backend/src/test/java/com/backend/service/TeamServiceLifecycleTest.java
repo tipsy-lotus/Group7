@@ -183,24 +183,24 @@ class TeamServiceLifecycleTest {
     }
 
     @Test
-    @DisplayName("❌ 非 Owner 不能移除成员")
-    void testDeleteMember_NotOwner() {
+    @DisplayName("❌ 普通成员不能移除成员")
+    void testDeleteMember_NotAdminOrOwner() {
         // Arrange
         Team team = createTeam(TEAM_ID, OWNER_ID);
-        TeamMember admin = createTeamMember(TEAM_ID, ADMIN_ID, Role.ADMIN, MemberStatus.ACTIVE);
+        TeamMember member = createTeamMember(TEAM_ID, ADMIN_ID, Role.MEMBER, MemberStatus.ACTIVE);
 
         when(teamRepository.existsByIdAndStatus(TEAM_ID, Team.TeamStatus.ACTIVE)).thenReturn(true);
         when(teamMemberRepository.findByTeamIdAndUserIdAndStatus(TEAM_ID, ADMIN_ID, MemberStatus.ACTIVE))
-                .thenReturn(Optional.of(admin));
-        doThrow(new ForbiddenException("只有团队拥有者可以移除成员"))
-                .when(permissionChecker).checkActiveTeamOwner(TEAM_ID, ADMIN_ID);
+                .thenReturn(Optional.of(member));
+        doThrow(new ForbiddenException("权限不足，需要Admin或Owner权限"))
+                .when(permissionChecker).checkActiveTeamAdminOrOwner(TEAM_ID, ADMIN_ID);
 
         // Act & Assert
         ForbiddenException exception = assertThrows(
                 ForbiddenException.class,
                 () -> teamService.deleteMember(TEAM_ID, ADMIN_ID, MEMBER_ID));
 
-        assertEquals("只有团队拥有者可以移除成员", exception.getMessage());
+        assertEquals("权限不足，需要Admin或Owner权限", exception.getMessage());
         verify(taskRepository, never()).unassignUnfinishedTasks(anyLong(), anyLong());
     }
 

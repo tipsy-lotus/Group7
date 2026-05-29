@@ -195,8 +195,8 @@ public class TeamServiceImpl implements TeamService {
             throw new NotFoundException("团队不存在或已被解散");
         }
 
-        // 3. 检查当前用户是否是Owner（权限检查）
-        permissionChecker.checkTeamOwner(teamId, userId);
+        // 3. 检查当前用户是否是有效的Admin或Owner（权限检查）
+        permissionChecker.checkActiveTeamAdminOrOwner(teamId, userId);
 
         // 4. 检查被添加用户是否存在
         if (!userRepository.existsById(memberUserId)) {
@@ -240,8 +240,8 @@ public class TeamServiceImpl implements TeamService {
             throw new NotFoundException("团队不存在或已被解散");
         }
 
-        // 3. 检查当前用户是否是有效的Owner（权限检查）
-        permissionChecker.checkActiveTeamOwner(teamId, userId);
+        // 3. 检查当前用户是否是有效的Admin或Owner（权限检查）
+        permissionChecker.checkActiveTeamAdminOrOwner(teamId, userId);
 
         // 4. 检查目标用户是否是团队的有效成员
         TeamMember targetMember = teamMemberRepository
@@ -299,8 +299,8 @@ public class TeamServiceImpl implements TeamService {
             throw new NotFoundException("团队不存在或已被解散");
         }
 
-        // 3. 检查当前用户是否是有效的Owner（权限检查）
-        permissionChecker.checkActiveTeamOwner(teamId, userId);
+        // 3. 检查当前用户是否是有效的Admin或Owner（权限检查）
+        permissionChecker.checkActiveTeamAdminOrOwner(teamId, userId);
 
         // 4. 检查目标成员是否是团队成员且状态为ACTIVE
         TeamMember targetMember = teamMemberRepository

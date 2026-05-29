@@ -112,6 +112,9 @@
                   <span class="source-pill" :class="isTeamTask(task) ? 'source-pill-team' : 'source-pill-personal'">
                     {{ getTaskSourceText(task) }}
                   </span>
+                  <span v-if="isTeamTask(task)" class="relation-pill">
+                    {{ getAssigneeText(task) }}
+                  </span>
                 </div>
                 <p v-if="task.description">{{ task.description }}</p>
               </div>
@@ -128,11 +131,12 @@
               <select
                 :value="task.status"
                 class="status-select"
+                :disabled="isStatusUpdating(task.id)"
                 @change="updateTaskStatus(task, ($event.target as HTMLSelectElement).value)"
               >
                 <option value="TODO">待办</option>
                 <option value="DOING">进行中</option>
-                <option value="DONE">已完成</option>
+                <option value="DONE" :disabled="Boolean(task.blockedByUnfinishedDependencies)">已完成</option>
               </select>
             </div>
           </div>
@@ -150,6 +154,10 @@
             <span v-if="isTeamTask(task)">团队 ID：{{ task.teamId }}</span>
             <span v-if="isTeamTask(task)">执行者：{{ getAssigneeText(task) }}</span>
             <span>创建：{{ formatDisplayDate(task.createdAt) }}</span>
+          </div>
+
+          <div class="task-rule-row" :class="isTeamTask(task) ? 'task-rule-row-team' : 'task-rule-row-personal'">
+            {{ getTaskRuleText(task) }}
           </div>
 
           <div class="actions">
@@ -260,7 +268,7 @@
     </section>
 
     <div v-if="editingTaskId !== null" class="modal-mask" @click.self="closeEditDialog">
-      <div class="modal-card">
+      <div class="modal-card" @wheel.stop>
         <div class="modal-header">
           <h3>编辑任务</h3>
           <button class="icon-btn" type="button" @click="closeEditDialog">×</button>
@@ -340,7 +348,7 @@
     </div>
 
     <div v-if="detailTask" class="modal-mask" @click.self="closeDetailDialog">
-      <div class="modal-card">
+      <div class="modal-card" @wheel.stop>
         <div class="modal-header">
           <h3>任务详情</h3>
           <button class="icon-btn" type="button" @click="closeDetailDialog">×</button>
@@ -374,6 +382,20 @@
           <div v-if="isTeamTask(detailTask)" class="detail-item">
             <span class="detail-label">执行者</span>
             <strong>{{ getAssigneeText(detailTask) }}</strong>
+          </div>
+          <div class="detail-item detail-item-full detail-rule-item">
+            <span class="detail-label">操作规则</span>
+            <p>{{ getTaskRuleText(detailTask) }}</p>
+          </div>
+          <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
+            <span class="detail-label">前置依赖</span>
+            <p :class="{ 'dependency-warning': detailTask.blockedByUnfinishedDependencies }">
+              {{ getDependencySummary(detailTask.predecessors, '无前置任务') }}
+            </p>
+          </div>
+          <div v-if="isTeamTask(detailTask)" class="detail-item detail-item-full">
+            <span class="detail-label">后继任务</span>
+            <p>{{ getDependencySummary(detailTask.successors, '无后继任务') }}</p>
           </div>
           <div class="detail-item detail-item-full">
             <span class="detail-label">描述</span>
@@ -421,6 +443,7 @@ const tasks = ref<Task[]>([]);
 const loading = ref(false);
 const creatingTask = ref(false);
 const updatingTask = ref(false);
+const updatingStatusId = ref<number | null>(null);
 const currentPage = ref(1);
 const pageSize = ref(10);
 const total = ref(0);
@@ -430,6 +453,7 @@ const detailTask = ref<Task | null>(null);
 const noticeMessage = ref('');
 const createPanelExpanded = ref(false);
 const deadlineFloor = ref(getCurrentDatetimeLocal());
+const currentUserId = Number(localStorage.getItem('userId') || 0);
 
 const filters = reactive({
   scope: 'ALL' as 'ALL' | 'PERSONAL' | 'TEAM',
@@ -538,8 +562,30 @@ const getTaskSourceText = (task: Task) => (isTeamTask(task) ? '团队任务' : '
 
 const getAssigneeText = (task: Task) => {
   if (!task.assigneeId) return '未分配';
-  const currentUserId = Number(localStorage.getItem('userId') || 0);
   return task.assigneeId === currentUserId ? '我' : `用户 ${task.assigneeId}`;
+};
+
+const isStatusUpdating = (taskId: number) => updatingStatusId.value === taskId;
+
+const getTaskRuleText = (task: Task) => {
+  if (!isTeamTask(task)) {
+    return '个人任务：你可以编辑任务信息、修改状态或删除任务。';
+  }
+
+  if (task.blockedByUnfinishedDependencies) {
+    return '团队任务：存在未完成前置任务，当前任务无法开展';
+  }
+
+  if (task.assigneeId === currentUserId) {
+    return '团队任务：当前列表只允许你修改状态；其余操作请进入团队空间由 Owner/Admin 处理。';
+  }
+
+  return '团队任务：你可以查看该任务，但不能在个人任务页修改它。';
+};
+
+const getDependencySummary = (dependencies: Task['predecessors'] | Task['successors'], emptyText: string) => {
+  if (!dependencies || dependencies.length === 0) return emptyText;
+  return dependencies.map((item) => `${item.title}（${getStatusText(item.status)}）`).join('、');
 };
 
 const isDeadlinePassed = (value?: string) => {
@@ -560,6 +606,21 @@ const showNotice = (message: string) => {
       noticeMessage.value = '';
     }
   }, 2200);
+};
+
+const getApiErrorMessage = (error: unknown, fallback: string) => {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { message?: unknown } } }).response;
+    if (typeof response?.data?.message === 'string' && response.data.message.trim()) {
+      return response.data.message;
+    }
+  }
+
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+
+  return fallback;
 };
 
 const loadTasks = async () => {
@@ -583,6 +644,7 @@ const loadTasks = async () => {
     console.error('加载任务失败', error);
     tasks.value = [];
     serverTotalPages.value = 1;
+    showNotice(getApiErrorMessage(error, '任务加载失败'));
   } finally {
     loading.value = false;
   }
@@ -620,19 +682,19 @@ const createNewTask = async () => {
   refreshDeadlineFloor();
 
   if (!newTask.title) {
-    window.alert('请填写任务标题');
+    showNotice('请填写任务标题');
     return;
   }
   if (newTask.title.length > 100) {
-    window.alert('任务标题不能超过 100 个字符');
+    showNotice('任务标题不能超过 100 个字符');
     return;
   }
   if (!newTask.deadline) {
-    window.alert('请填写截止时间');
+    showNotice('请填写截止时间');
     return;
   }
   if (!isFutureTime(newTask.deadline)) {
-    window.alert('截止时间不能早于当前时间');
+    showNotice('截止时间不能早于当前时间');
     return;
   }
 
@@ -654,18 +716,27 @@ const createNewTask = async () => {
     showNotice('任务创建成功');
   } catch (error) {
     console.error('创建任务失败', error);
+    showNotice(getApiErrorMessage(error, '创建任务失败'));
   } finally {
     creatingTask.value = false;
   }
 };
 
 const updateTaskStatus = async (task: Task, status: string) => {
+  if (task.status === status || updatingStatusId.value !== null) return;
+
+  updatingStatusId.value = task.id;
+
   try {
     await taskApi.updateTask(task.id, { status: status as Task['status'] });
     task.status = status as Task['status'];
+    showNotice('任务状态已更新');
   } catch (error) {
     console.error('更新任务状态失败', error);
+    showNotice(getApiErrorMessage(error, '更新任务状态失败'));
     await loadTasks();
+  } finally {
+    updatingStatusId.value = null;
   }
 };
 
@@ -689,6 +760,7 @@ const openDetailDialog = async (taskId: number) => {
     detailTask.value = await taskApi.getTaskById(taskId);
   } catch (error) {
     console.error('获取任务详情失败', error);
+    showNotice(getApiErrorMessage(error, '获取任务详情失败'));
   }
 };
 
@@ -702,15 +774,15 @@ const submitEditTask = async () => {
   refreshDeadlineFloor();
 
   if (!editForm.title) {
-    window.alert('请填写任务标题');
+    showNotice('请填写任务标题');
     return;
   }
   if (editForm.title.length > 100) {
-    window.alert('任务标题不能超过 100 个字符');
+    showNotice('任务标题不能超过 100 个字符');
     return;
   }
   if (editForm.deadline && !isFutureTime(editForm.deadline)) {
-    window.alert('截止时间不能早于当前时间');
+    showNotice('截止时间不能早于当前时间');
     return;
   }
 
@@ -729,6 +801,7 @@ const submitEditTask = async () => {
     showNotice('任务更新成功');
   } catch (error) {
     console.error('更新任务失败', error);
+    showNotice(getApiErrorMessage(error, '更新任务失败'));
   } finally {
     updatingTask.value = false;
   }
@@ -750,6 +823,7 @@ const deleteTask = async (id: number) => {
     showNotice('任务删除成功');
   } catch (error) {
     console.error('删除任务失败', error);
+    showNotice(getApiErrorMessage(error, '删除任务失败'));
   }
 };
 
@@ -1167,6 +1241,17 @@ textarea {
   font-weight: 700;
 }
 
+.relation-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #eef6ff;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .source-pill-personal {
   background: #f3e8ff;
   color: #7e22ce;
@@ -1196,6 +1281,29 @@ textarea {
   color: #64748b;
   font-size: 14px;
   margin-bottom: 14px;
+}
+
+.task-rule-row {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.task-rule-row-personal {
+  background: #f8fafc;
+}
+
+.task-rule-row-team {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.dependency-warning {
+  color: #b91c1c;
+  font-weight: 700;
 }
 
 .badge {
@@ -1286,10 +1394,14 @@ textarea {
   justify-content: center;
   padding: 20px;
   background: rgba(15, 23, 42, 0.45);
+  overflow: hidden;
 }
 
 .modal-card {
   width: min(100%, 640px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: #fff;
   border-radius: 24px;
   padding: 24px;
@@ -1320,6 +1432,11 @@ textarea {
   padding: 14px;
   border-radius: 16px;
   background: #f8fbff;
+}
+
+.detail-rule-item {
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
 }
 
 .detail-item-full {

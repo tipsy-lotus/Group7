@@ -1,3 +1,10 @@
+export interface TaskDependency {
+  taskId: number;
+  title: string;
+  status: 'TODO' | 'DOING' | 'DONE';
+  teamId?: number | null;
+}
+
 export interface Task {
   id: number;
   title: string;
@@ -8,6 +15,9 @@ export interface Task {
   userId?: number;
   teamId?: number | null;
   assigneeId?: number | null;
+  predecessors?: TaskDependency[];
+  successors?: TaskDependency[];
+  blockedByUnfinishedDependencies?: boolean;
   createdAt: string;
   updatedAt: string;
 }

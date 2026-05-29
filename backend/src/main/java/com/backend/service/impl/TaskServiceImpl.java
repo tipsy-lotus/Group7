@@ -63,7 +63,6 @@ public class TaskServiceImpl implements TaskService {
     private final TaskDependencyRepository taskDependencyRepository;
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
-    private final TaskDependencyRepository taskDependencyRepository;
 
     /**
      * 查看任务列表（支持状态、优先级筛选，多字段排序）
@@ -244,8 +243,8 @@ public class TaskServiceImpl implements TaskService {
     /**
      * 添加任务依赖
      * 
-     * @param userId 当前用户ID（必传）
-     * @param taskId 任务ID（必传）
+     * @param userId          当前用户ID（必传）
+     * @param taskId          任务ID（必传）
      * @param dependsOnTaskId 前置任务ID（必传）
      */
     @Override
@@ -272,8 +271,8 @@ public class TaskServiceImpl implements TaskService {
     /**
      * 删除任务依赖
      * 
-     * @param userId 当前用户ID（必传）
-     * @param taskId 任务ID（必传）
+     * @param userId          当前用户ID（必传）
+     * @param taskId          任务ID（必传）
      * @param dependsOnTaskId 前置任务ID（必传）
      */
     @Override
