@@ -323,15 +323,105 @@
   ```
   ```json
   {
-    "code": 404,
-    "message": "任务已删除，无法通过任务详情查看日志",
+    "code": 409,
+    "message": "团队已解散，无法继续操作团队任务",
+    "data": null
+  }
+  ```
+
+#### 2.2.2 查看已删除任务列表
+- **请求路径**：`/task-logs/deleted-tasks`
+- **请求方式**：`GET`
+- **认证**：需要
+- **接口描述**：用于发现“当前用户能看到哪些任务被删除过”。前端不需要预先知道已删除任务 ID；先调用该接口展示删除记录列表，用户点击某条记录后，再用 `taskId` 调用 `GET /task-logs/deleted-tasks/{taskId}` 查看该任务完整历史日志。
+- **查询参数**（可选）：
+  | 参数 | 类型 | 必填 | 说明 |
+  |------|------|------|------|
+  | teamId | long | 否 | 团队 ID。传入时仅查询该团队的已删除任务记录；不传时返回当前用户可见的个人删除记录和当前仍有效加入团队的删除记录 |
+- **使用限制**：
+  - 该接口查询的是删除操作记录，即 `operationType = TASK_DELETED` 的日志。
+  - 该接口返回的是“被删除任务摘要”，不是每个任务的完整历史日志。
+  - 记录按删除时间倒序返回。
+- **权限要求**：
+  - 个人任务删除记录：当前登录用户只能看到自己产生的个人任务删除记录。
+  - 团队任务删除记录：当前登录用户必须仍是对应团队的 `ACTIVE` 成员。
+- **成功响应**：
+  ```json
+  {
+    "code": 0,
+    "message": "success",
+    "data": [
+      {
+        "taskId": 100,
+        "taskTitle": "旧任务",
+        "actorId": 2,
+        "actorName": "alice",
+        "deletedAt": "2026-06-08 12:00:00",
+        "changeSummary": "删除任务：旧任务",
+        "scopeType": "PERSONAL",
+        "teamId": null
+      }
+    ]
+  }
+  ```
+- **失败响应示例**：
+  ```json
+  {
+    "code": 403,
+    "message": "当前用户已不是该团队的有效成员",
     "data": null
   }
   ```
   ```json
   {
     "code": 409,
-    "message": "团队已解散，无法继续操作团队任务",
+    "message": "团队已解散，无法查看该团队任务日志",
+    "data": null
+  }
+  ```
+
+#### 2.2.3 查看某个已删除任务的完整历史日志
+- **请求路径**：`/task-logs/deleted-tasks/{taskId}`
+- **请求方式**：`GET`
+- **认证**：需要
+- **接口描述**：用于任务已从 `tasks` 表删除后，通过 `task_logs` 中保留的 `taskId`、`taskTitleSnapshot`、`teamId` 等快照信息查看该任务的完整历史记录。该接口通常由 `GET /task-logs/deleted-tasks` 列表页点击进入。
+- **使用限制**：
+  - 仅用于已删除任务；如果任务仍存在，后端返回 `409`，前端应继续使用 `GET /tasks/{id}/logs`。
+  - 如果任务已删除但没有任何历史日志，返回 `404`。
+  - 日志按 `createdAt` 倒序返回。
+- **权限要求**：
+  - 已删除个人任务：仅允许与该任务日志相关的个人用户查看。
+  - 已删除团队任务：仅允许该日志所属团队的当前 `ACTIVE` 成员查看；已离开或被移除成员不能查看。
+- **路径参数**：
+  | 参数 | 类型 | 必填 | 说明 |
+  |------|------|------|------|
+  | taskId | long | 是 | 已删除任务 ID，来自 `GET /task-logs/deleted-tasks` 返回的 `taskId` |
+- **成功响应**：
+  ```json
+  {
+    "code": 0,
+    "message": "success",
+    "data": [
+      {
+        "id": 20,
+        "taskId": 100,
+        "actorId": 2,
+        "actorName": "alice",
+        "operationType": "TASK_DELETED",
+        "objectType": "PERSONAL_TASK",
+        "operatedAt": "2026-06-08 12:00:00",
+        "changeSummary": "删除任务：旧任务",
+        "scopeType": "PERSONAL",
+        "teamId": null
+      }
+    ]
+  }
+  ```
+- **失败响应示例**：
+  ```json
+  {
+    "code": 404,
+    "message": "任务日志不存在",
     "data": null
   }
   ```
