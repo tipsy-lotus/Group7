@@ -1,6 +1,7 @@
 package com.backend.service.impl;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -21,6 +22,7 @@ import com.backend.entity.Task;
 import com.backend.entity.Task.TaskStatus;
 import com.backend.entity.TaskDependency;
 import com.backend.exception.BadRequestException;
+import com.backend.exception.ConflictException;
 import com.backend.exception.ForbiddenException;
 import com.backend.exception.NotFoundException;
 import com.backend.repository.TaskDependencyRepository;
@@ -118,6 +120,71 @@ class TaskServiceImplDependencyTest {
         when(taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(1L, 2L)).thenReturn(false);
 
         assertThrows(NotFoundException.class, () -> taskService.deleteTaskDependency(10L, 1L, 2L));
+    }
+
+    @Test
+    @DisplayName("新增个人任务依赖成功时保存依赖并记录日志")
+    void addTaskDependency_PersonalTasks_ShouldSaveDependencyAndRecordLog() {
+        when(taskRepository.findById(1L)).thenReturn(Optional.of(currentTask));
+        when(taskRepository.findById(2L)).thenReturn(Optional.of(predecessorTask));
+        when(taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(1L, 2L)).thenReturn(false);
+        when(taskDependencyRepository.findByTaskId(2L)).thenReturn(List.of());
+
+        taskService.addTaskDependency(10L, 1L, 2L);
+
+        verify(taskDependencyRepository).save(any(TaskDependency.class));
+        verify(taskLogService).recordDependencyAdded(10L, currentTask, 2L);
+    }
+
+    @Test
+    @DisplayName("重复新增同一依赖时返回冲突错误")
+    void addTaskDependency_DuplicateDependency_ShouldThrowConflict() {
+        when(taskRepository.findById(1L)).thenReturn(Optional.of(currentTask));
+        when(taskRepository.findById(2L)).thenReturn(Optional.of(predecessorTask));
+        when(taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(1L, 2L)).thenReturn(true);
+
+        assertThrows(ConflictException.class, () -> taskService.addTaskDependency(10L, 1L, 2L));
+
+        verify(taskDependencyRepository, never()).save(any(TaskDependency.class));
+        verify(taskLogService, never()).recordDependencyAdded(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("任务不能依赖自身")
+    void addTaskDependency_SelfDependency_ShouldThrowBadRequest() {
+        when(taskRepository.findById(1L)).thenReturn(Optional.of(currentTask));
+
+        assertThrows(BadRequestException.class, () -> taskService.addTaskDependency(10L, 1L, 1L));
+
+        verify(taskDependencyRepository, never()).save(any(TaskDependency.class));
+        verify(taskLogService, never()).recordDependencyAdded(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("新增依赖导致循环依赖时返回错误")
+    void addTaskDependency_CircularDependency_ShouldThrowBadRequest() {
+        when(taskRepository.findById(1L)).thenReturn(Optional.of(currentTask));
+        when(taskRepository.findById(2L)).thenReturn(Optional.of(predecessorTask));
+        when(taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(1L, 2L)).thenReturn(false);
+        when(taskDependencyRepository.findByTaskId(2L)).thenReturn(List.of(new TaskDependency(2L, 1L)));
+
+        assertThrows(BadRequestException.class, () -> taskService.addTaskDependency(10L, 1L, 2L));
+
+        verify(taskDependencyRepository, never()).save(any(TaskDependency.class));
+        verify(taskLogService, never()).recordDependencyAdded(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("删除已存在依赖成功时删除关系并记录日志")
+    void deleteTaskDependency_Exists_ShouldDeleteDependencyAndRecordLog() {
+        when(taskRepository.findById(1L)).thenReturn(Optional.of(currentTask));
+        when(taskRepository.findById(2L)).thenReturn(Optional.of(predecessorTask));
+        when(taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(1L, 2L)).thenReturn(true);
+
+        taskService.deleteTaskDependency(10L, 1L, 2L);
+
+        verify(taskDependencyRepository).deleteByTaskIdAndDependsOnTaskId(1L, 2L);
+        verify(taskLogService).recordDependencyRemoved(10L, currentTask, 2L);
     }
 
     private Task personalTask(Long id, Long userId, String title) {
