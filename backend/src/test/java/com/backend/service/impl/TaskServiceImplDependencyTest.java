@@ -27,6 +27,7 @@ import com.backend.repository.TaskDependencyRepository;
 import com.backend.repository.TaskRepository;
 import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
+import com.backend.service.TaskLogService;
 
 @ExtendWith(MockitoExtension.class)
 class TaskServiceImplDependencyTest {
@@ -42,6 +43,9 @@ class TaskServiceImplDependencyTest {
 
     @Mock
     private TeamMemberRepository teamMemberRepository;
+
+    @Mock
+    private TaskLogService taskLogService;
 
     @InjectMocks
     private TaskServiceImpl taskService;
@@ -88,6 +92,7 @@ class TaskServiceImplDependencyTest {
 
         taskService.deleteTask(10L, 1L);
 
+        verify(taskLogService).recordTaskDeleted(10L, currentTask);
         verify(taskDependencyRepository).deleteByTaskId(1L);
         verify(taskDependencyRepository).deleteByDependsOnTaskId(1L);
         verify(taskRepository).delete(currentTask);

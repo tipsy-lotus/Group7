@@ -7,6 +7,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -45,6 +46,7 @@ import com.backend.repository.TaskDependencyRepository;
 import com.backend.repository.TaskRepository;
 import com.backend.repository.TeamMemberRepository;
 import com.backend.repository.TeamRepository;
+import com.backend.service.TaskLogService;
 import com.backend.service.TaskService;
 
 import jakarta.validation.constraints.NotNull;
@@ -63,6 +65,7 @@ public class TaskServiceImpl implements TaskService {
     private final TaskDependencyRepository taskDependencyRepository;
     private final TeamRepository teamRepository;
     private final TeamMemberRepository teamMemberRepository;
+    private final TaskLogService taskLogService;
 
     /**
      * 查看任务列表（支持状态、优先级筛选，多字段排序）
@@ -155,6 +158,7 @@ public class TaskServiceImpl implements TaskService {
         task.setDeadline(request.getDeadline());
 
         Task savedTask = taskRepository.save(task);
+        taskLogService.recordTaskCreated(userId, savedTask); // 创建任务成功后记录日志
         return new TaskResponse(savedTask, null, null, false);
     }
 
@@ -175,6 +179,10 @@ public class TaskServiceImpl implements TaskService {
         } else {
             ensureAdminOrOwner(task.getTeamId(), userId);
         }
+
+        // 删除任务前记录任务日志
+        taskLogService.recordTaskDeleted(userId, task);
+
         // 删除任务时同时删除相关依赖关系，但后继任务仍保留
         taskDependencyRepository.deleteByTaskId(taskId);
         taskDependencyRepository.deleteByDependsOnTaskId(taskId);
@@ -196,6 +204,13 @@ public class TaskServiceImpl implements TaskService {
             @NotNull Long taskId,
             @NotNull TaskUpdateRequest request) {
         Task task = findTask(taskId);
+
+        String oldTitle = task.getTitle();
+        String oldDescription = task.getDescription();
+        TaskPriority oldPriority = task.getPriority();
+        LocalDateTime oldDeadline = task.getDeadline();
+        TaskStatus oldStatus = task.getStatus();
+        Long oldAssigneeId = task.getAssigneeId();
 
         if (task.getTeamId() == null) {
             // 个人任务
@@ -233,6 +248,16 @@ public class TaskServiceImpl implements TaskService {
             }
         }
         Task savedTask = taskRepository.save(task);
+        recordTaskUpdateLogs(
+                userId,
+                savedTask,
+                oldTitle,
+                oldDescription,
+                oldPriority,
+                oldDeadline,
+                oldStatus,
+                oldAssigneeId);
+
         return new TaskResponse(
                 savedTask,
                 null,
@@ -266,6 +291,7 @@ public class TaskServiceImpl implements TaskService {
         }
 
         taskDependencyRepository.save(new TaskDependency(taskId, dependsOnTaskId));
+        taskLogService.recordDependencyAdded(userId, task, dependsOnTaskId);
     }
 
     /**
@@ -289,6 +315,7 @@ public class TaskServiceImpl implements TaskService {
             throw new NotFoundException("依赖关系不存在");
         }
         taskDependencyRepository.deleteByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId);
+        taskLogService.recordDependencyRemoved(userId, task, dependsOnTaskId);
     }
 
     // 私有辅助方法
@@ -417,6 +444,57 @@ public class TaskServiceImpl implements TaskService {
             task.setDeadline(request.getDeadline());
         }
         task.setUpdatedAt(LocalDateTime.now());
+    }
+
+    /**
+     * 根据任务更新前后的差异记录对应操作日志
+     */
+    private void recordTaskUpdateLogs(
+            Long userId,
+            Task savedTask,
+            String oldTitle,
+            String oldDescription,
+            TaskPriority oldPriority,
+            LocalDateTime oldDeadline,
+            TaskStatus oldStatus,
+            Long oldAssigneeId) {
+        List<String> changedFields = new ArrayList<>();
+
+        if (!Objects.equals(oldTitle, savedTask.getTitle())) {
+            changedFields.add("标题");
+        }
+        if (!Objects.equals(oldDescription, savedTask.getDescription())) {
+            changedFields.add("描述");
+        }
+        if (!Objects.equals(oldPriority, savedTask.getPriority())) {
+            changedFields.add("优先级");
+        }
+        if (!Objects.equals(oldDeadline, savedTask.getDeadline())) {
+            changedFields.add("截止时间");
+        }
+
+        if (!changedFields.isEmpty()) {
+            taskLogService.recordBasicInfoUpdated(
+                    userId,
+                    savedTask,
+                    String.join("、", changedFields));
+        }
+
+        if (!Objects.equals(oldStatus, savedTask.getStatus())) {
+            taskLogService.recordStatusUpdated(
+                    userId,
+                    savedTask,
+                    oldStatus,
+                    savedTask.getStatus());
+        }
+
+        if (!Objects.equals(oldAssigneeId, savedTask.getAssigneeId())) {
+            taskLogService.recordAssigneeUpdated(
+                    userId,
+                    savedTask,
+                    oldAssigneeId,
+                    savedTask.getAssigneeId());
+        }
     }
 
     private boolean isTeamMember(@NotNull Long teamId, @NotNull Long userId) {
