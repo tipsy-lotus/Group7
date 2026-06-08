@@ -26,6 +26,14 @@ public interface TaskLogRepository extends JpaRepository<TaskLog, Long> {
     List<TaskLog> findByTaskIdOrderByCreatedAtDesc(Long taskId);
 
     /**
+     * 判断指定任务ID是否存在历史操作日志
+     *
+     * @param taskId 任务ID
+     * @return 是否存在日志
+     */
+    boolean existsByTaskId(Long taskId);
+
+    /**
      * 根据任务ID查询最近10条操作日志，并按操作时间倒序排列
      * 主要用于任务详情页展示最近操作记录
      *
@@ -71,6 +79,41 @@ public interface TaskLogRepository extends JpaRepository<TaskLog, Long> {
     List<TaskLog> findByTaskIdAndOperationTypeOrderByCreatedAtDesc(
             Long taskId,
             OperationType operationType);
+
+    /**
+     * 根据操作类型、操作人和任务范围查询日志，并按操作时间倒序排列
+     *
+     * @param operationType 操作类型
+     * @param actorUserId   操作人用户ID
+     * @param scopeType     任务所属范围
+     * @return 符合条件的操作日志列表
+     */
+    List<TaskLog> findByOperationTypeAndActorUserIdAndScopeTypeOrderByCreatedAtDesc(
+            OperationType operationType,
+            Long actorUserId,
+            ScopeType scopeType);
+
+    /**
+     * 根据操作类型和团队ID列表查询日志，并按操作时间倒序排列
+     *
+     * @param operationType 操作类型
+     * @param teamIds       团队ID列表
+     * @return 符合条件的操作日志列表
+     */
+    List<TaskLog> findByOperationTypeAndTeamIdInOrderByCreatedAtDesc(
+            OperationType operationType,
+            List<Long> teamIds);
+
+    /**
+     * 根据操作类型和团队ID查询日志，并按操作时间倒序排列
+     *
+     * @param operationType 操作类型
+     * @param teamId        团队ID
+     * @return 符合条件的操作日志列表
+     */
+    List<TaskLog> findByOperationTypeAndTeamIdOrderByCreatedAtDesc(
+            OperationType operationType,
+            Long teamId);
 
     /**
      * 根据任务所属范围查询日志，并按操作时间倒序排列
