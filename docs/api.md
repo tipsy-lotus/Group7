@@ -243,6 +243,99 @@
   }
   ```
 
+#### 2.2.1 查看任务操作日志
+- **请求路径**：`/tasks/{id}/logs`
+- **请求方式**：`GET`
+- **认证**：需要
+- **接口描述**：查询任务详情页展示用的最近操作记录；日志由后端按操作时间倒序返回。当前接口只从登录态读取当前用户身份，不接收也不信任前端传入的 `userId`、`actorId` 等字段。
+- **权限要求**：
+  - 个人任务：只有任务所属用户可以查看日志。
+  - 团队任务：只有当前仍属于该团队的 `ACTIVE` 成员可以查看日志；团队已解散时，不能通过普通任务详情入口继续查看团队任务日志。
+  - 无权限访问、不存在任务、已删除任务、已解散团队等场景均由后端返回错误，前端不能只依赖隐藏按钮实现权限控制。
+- **路径参数**：
+  | 参数 | 类型 | 必填 | 说明 |
+  |------|------|------|------|
+  | id | long | 是 | 任务 ID，必须大于 0 |
+- **响应字段说明**：
+  | 字段 | 类型 | 说明 |
+  |------|------|------|
+  | id | long | 日志 ID |
+  | taskId | long | 任务 ID |
+  | actorId | long | 操作人用户 ID，来源于后端登录态记录 |
+  | actorName | string | 操作人用户名；历史用户不存在时可能返回 `用户#{actorId}` |
+  | operationType | string | 操作类型，例如 `TASK_CREATED`、`BASIC_INFO_UPDATED`、`STATUS_UPDATED`、`ASSIGNEE_UPDATED`、`DEPENDENCY_ADDED`、`DEPENDENCY_REMOVED`、`TASK_DELETED`、`TASK_UNASSIGNED_AFTER_MEMBER_LEFT`、`TASK_UNASSIGNED_AFTER_MEMBER_REMOVED`、`TEAM_DISBANDED_TASK_CHANGED` |
+  | objectType | string | 操作对象，例如 `PERSONAL_TASK`、`TEAM_TASK`、`TASK_DEPENDENCY`、`TASK_ASSIGNEE` |
+  | operatedAt | datetime | 操作时间，格式 `yyyy-MM-dd HH:mm:ss` |
+  | changeSummary | string | 简要变更内容，不应包含密码、Token 等敏感信息 |
+  | scopeType | string | 所属范围：`PERSONAL` 或 `TEAM` |
+  | teamId | long or null | 团队任务所属团队 ID；个人任务为 `null` |
+- **成功响应**：
+  ```json
+  {
+    "code": 0,
+    "message": "success",
+    "data": [
+      {
+        "id": 1,
+        "taskId": 100,
+        "actorId": 2,
+        "actorName": "alice",
+        "operationType": "STATUS_UPDATED",
+        "objectType": "TEAM_TASK",
+        "operatedAt": "2026-06-08 12:00:00",
+        "changeSummary": "状态由 TODO 修改为 DOING",
+        "scopeType": "TEAM",
+        "teamId": 10
+      }
+    ]
+  }
+  ```
+- **暂无日志响应**：
+  ```json
+  {
+    "code": 0,
+    "message": "success",
+    "data": []
+  }
+  ```
+  前端展示时应将空数组显示为“暂无操作记录”。
+- **失败响应示例**：
+  ```json
+  {
+    "code": 403,
+    "message": "没有权限访问该个人任务",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 403,
+    "message": "当前用户已不是该团队的有效成员",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "任务不存在",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 404,
+    "message": "任务已删除，无法通过任务详情查看日志",
+    "data": null
+  }
+  ```
+  ```json
+  {
+    "code": 409,
+    "message": "团队已解散，无法继续操作团队任务",
+    "data": null
+  }
+  ```
+
 #### 2.3 创建任务
 - **请求路径**：`/tasks`
 - **请求方式**：`POST`
