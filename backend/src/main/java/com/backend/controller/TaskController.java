@@ -15,10 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 import com.backend.common.Result;
 import com.backend.dto.AddTaskDependencyRequest;
 import com.backend.dto.TaskCreateRequest;
+import com.backend.dto.TaskLogResponse;
 import com.backend.dto.TaskPageResponse;
 import com.backend.dto.TaskResponse;
 import com.backend.dto.TaskUpdateRequest;
 import com.backend.service.TaskService;
+
+import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -74,6 +77,20 @@ public class TaskController {
             @RequestAttribute("userId") Long userId,
             @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id) {
         return Result.success(taskService.getTaskById(userId, id));
+    }
+
+    /**
+     * 获取指定任务的操作日志。
+     *
+     * @param userId 当前用户ID（通过JWT拦截器注入）
+     * @param id     任务ID
+     * @return 任务操作日志，按时间倒序排列
+     */
+    @GetMapping("/{id}/logs")
+    public Result<List<TaskLogResponse>> getTaskLogs(
+            @RequestAttribute("userId") Long userId,
+            @PathVariable @Min(value = 1, message = "任务ID必须大于0") Long id) {
+        return Result.success(taskService.getTaskLogs(userId, id));
     }
 
     /**
