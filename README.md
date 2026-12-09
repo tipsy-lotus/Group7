@@ -54,14 +54,13 @@ Group7/
 
 ### 1. 克隆项目
 ```bash
-git clone git@codehub.devcloud.cn-north-4.huaweicloud.com:00831f70a47b4c1d88303ea1896ef7c4/Group7.git
->>>>>>> develop
+git clone https://github.com/tipsy-lotus/Group7.git
 cd Group7
 ```
 
 ### 2. 启动后端
 
-进入后端目录：
+先按 [运行配置](docs/local-setup.md) 设置 DB_URL、DB_USERNAME、DB_PASSWORD 和 JWT_SECRET，再进入后端目录：
 ```bash
 cd backend
 ```
@@ -96,7 +95,7 @@ npm run dev
 前端默认运行在 `http://localhost:5173`
 
 ### 4. 数据库配置
-本项目使用团队共享的阿里云 RDS 数据库，连接信息已预先配置在` backend/src/main/resources/application.properties `中，无需手动修改。
+请自行准备 MySQL 数据库 task_manager，并按下方配置运行环境。数据库密码和 JWT 密钥不随源码提交。详见 [运行配置](docs/local-setup.md)。
 
 ## 功能说明
 ### 1. 注册登录功能

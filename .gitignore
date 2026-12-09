@@ -1,0 +1,21 @@
+# Runtime output and build products
+**/logs/
+*.log
+*.log.*
+**/node_modules/
+**/target/
+**/dist/
+**/coverage/
+**/test-results/
+**/playwright-report/
+
+# Local credentials and machine settings
+.env
+.env.*
+!.env.example
+**/application-local.properties
+**/application-local.yml
+**/.idea/
+**/.vscode/
+.DS_Store
+Thumbs.db
