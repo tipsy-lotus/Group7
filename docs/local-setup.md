@@ -1,6 +1,6 @@
 # 本地运行配置
 
-本仓库以原 Group7 项目当前代码为起点，后续用于 Docker Compose 课程项目。当前初始版本尚未提供 Compose 配置。
+本仓库以原 Group7 项目为基础开展 Docker Compose 课程项目。本文介绍不使用容器的本地启动方式；Compose 配置及 B/C 接入要求见 [部署说明](deployment.md)。根目录 `.env` 供 Compose 读取，直接运行 Maven 时不会自动加载该文件，仍需按本文设置终端环境变量。
 
 ## 环境
 
