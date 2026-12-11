@@ -1,207 +1,174 @@
-# Group7 云计算与虚拟化技术课程项目
+# Group7 云计算课程项目——协作式任务管理系统
 
 ## 项目简介
 
-**选题 12：基于 Docker Compose 构建多服务微服务应用的容器编排平台。**
+本项目搭建了一个**基于 Docker Compose 的协作式任务管理平台**，面向个人与团队的日常工作协同场景。系统采用前后端分离的多服务架构，由**前端、后端和数据库**等多个独立服务组成，通过 **Docker Compose**实现服务的统一编排与一键部署。
 
-本项目以已有的 Group7 任务管理系统为业务基础，将 Vue 前端、Spring Boot 后端和 MySQL 数据库组织为三个独立服务，目标是通过 Docker Compose 统一完成构建、启动、停止和状态检查，并验证服务通信、启动依赖及数据持久化。
+系统**以任务为核心**组织团队协作，不仅支持任务的创建、分配与状态跟踪，还围绕多人协作提供成员权限管理、任务依赖关系和操作记录等能力。团队成员可以清晰了解任务的创建者、负责人、当前进度及关联关系，并根据各自的权限查看和修改任务，实现从任务分配到完成的全过程管理。
 
-原项目提供用户认证、个人任务、团队协作和权限控制等业务功能。本次课程项目重点是容器化改造、服务编排与部署验证；当前后端仍为一个 Spring Boot 应用，采用“前端＋后端＋数据库”的多服务部署结构。
+项目旨在构建一个轻量、易部署、支持多人协作的工作管理平台，同时通过容器化部署实现各服务之间的独立运行、协同通信与统一管理。
 
-## 当前进度
+## 运行环境
 
-| 模块 | 状态 | 内容 |
-|---|---|---|
-| 业务系统 | 已有代码基础 | 前后端源码、接口文档、业务测试及原功能演示素材 |
-| Compose 编排 | 配置已完成 | 三服务定义、网络、健康依赖、重启策略、数据卷和日志轮转 |
-| 环境配置与文档 | 已完成 | 配置模板、随机凭据生成脚本、部署检查脚本和模块接入约定 |
-| 后端容器化 | 待接入 | Dockerfile、构建排除规则、健康接口及镜像内探测工具 |
-| 前端容器化 | 待接入 | Dockerfile、Nginx 托管与代理、相对 API 地址及健康探测 |
-| 部署与数据验证 | 待执行 | 空库初始化、三服务启动、业务链路、容器重建及持久化验收 |
+| 环境 | 所需软件 |
+| --- | --- |
+| Windows | Git、Docker Desktop（**已启动**，使用 Linux 容器）、PowerShell 5.1 或 7 |
+| macOS | Git、Docker Desktop、终端。可使用 PowerShell 7 运行仓库脚本 |
+| Linux 或云服务器 | Git、Docker Engine、Docker Compose 插件。可使用 PowerShell 7 运行仓库脚本 |
 
-**当前已通过 Compose 配置解析和配置脚本检查，尚未完成镜像构建及三服务实际运行验证。** 完整启动需要先接入前后端容器化产物，并准备可用的 Docker 引擎。详细接入条件见 [部署约定与启动说明](docs/deployment.md)。
+使用支持 `--wait` 和 `--wait-timeout` 的 Docker Compose，建议 2.24 或更新版本。首次构建需要访问容器镜像仓库、Maven、npm 和 Ubuntu 软件源。容器部署所用的 Node.js、Java 和 MySQL 由镜像提供。单独调试源码时参照[本地开发指南](docs/local-setup.md)。
 
-## 目标部署架构
+按系统安装 Docker。Docker Desktop 已包含 Compose，使用 Linux Docker Engine 时可按官方说明安装 Compose 插件。[Docker Desktop 安装](https://docs.docker.com/get-docker/desktop/) · [Compose 安装](https://docs.docker.com/compose/install/)
 
-```text
-浏览器 http://127.0.0.1:8088
-          │
-          ▼
-frontend：Nginx + Vue 静态页面，容器端口 80
-          │ /api 请求代理，edge 网络
-          ▼
-backend：Spring Boot，容器端口 8080
-          │ JDBC 连接 db:3306，data 内部网络
-          ▼
-db：MySQL，容器端口 3306
-          │
-          ▼
-mysql_data：持久化数据卷
-```
+## 安装与启动
 
-| 服务 | 技术与职责 | 端口约定 |
-|---|---|---|
-| `frontend` | Vue 3、TypeScript、Vite；计划使用 Nginx 托管页面并代理 API | 容器 80，默认映射本机 `127.0.0.1:8088` |
-| `backend` | Spring Boot、Java 17、JPA、JWT；处理业务接口与数据访问 | 容器 8080，不发布宿主机端口 |
-| `db` | MySQL；保存用户、团队、任务和日志等业务数据 | 容器 3306，不发布宿主机端口 |
+### 1. 检查 Docker 并获取源码
 
-编排配置按 `db → backend → frontend` 等待依赖健康后启动服务。前后端加入 `edge` 网络，后端和数据库加入 `data` 内部网络，数据库文件挂载到命名卷。上述结构和探测接口需与前后端镜像共同完成运行验收。
+Windows 和 macOS 用户先打开 Docker Desktop，等待 Docker 引擎启动。Linux 用户先启动 Docker Engine。
 
-## 仓库结构
-
-```text
-Group7/
-├── compose.yaml                 三服务编排配置
-├── .env.example                 可提交的环境变量模板
-├── backend/                     Spring Boot 业务源码、测试和 Maven 配置
-├── frontend/                    Vue 页面、请求封装和前端构建配置
-├── scripts/
-│   ├── init-env.ps1              生成本机 .env，不覆盖已有配置
-│   └── check-deployment.ps1      检查 Compose 配置和启动前提
-└── docs/
-    ├── deployment.md            服务约定、接入要求、启动与排障说明
-    ├── local-setup.md           非容器方式的本地运行配置
-    ├── api.md                   业务接口文档
-    └── images/                  原业务功能演示素材
-```
-
-前后端 `Dockerfile`、`.dockerignore` 及前端 Nginx 配置尚待新增，位置与接口要求已在部署文档中约定。
-
-## 开始使用
-
-### 1. 获取代码
-
-```bash
-git clone https://github.com/tipsy-lotus/Group7.git
+```powershell
+docker version
+docker compose version
+git clone --branch main https://github.com/tipsy-lotus/Group7.git
 cd Group7
 ```
 
-团队开发以 `main` 为集成分支，各任务在独立分支完成，检查后再合并。
+`docker version` 同时显示 `Client` 和 `Server` 信息时，说明 Docker 引擎已就绪。
 
-### 2. 准备 Compose 配置
+### 2. 首次生成配置
 
-在仓库根目录使用 PowerShell 执行：
+在仓库根目录操作。已有 `.env` 时保留现有文件，直接进入下一步。
+
+#### Windows（PowerShell）
 
 ```powershell
 .\scripts\init-env.ps1
 ```
 
-脚本根据 `.env.example` 生成本机 `.env`，分别创建数据库普通用户密码、root 密码和 JWT 密钥。已有 `.env` 时会拒绝覆盖；如需修改端口或项目名，手动编辑该文件。
+脚本根据 `.env.example` 生成 `.env`，分别生成 MySQL 应用密码、root 密码和 JWT 密钥。
 
-`.env` 已被 Git 忽略，组员应分别生成自己的配置，不提交真实密码或密钥。模板中的凭据为空，不能直接作为可运行配置使用。
+#### Linux / macOS（Bash 或 zsh）
 
-安装 Docker CLI 和 Compose 后，可以先检查配置：
-
-```powershell
-.\scripts\check-deployment.ps1
-```
-
-该步骤检查配置解析和必填变量，不代表镜像已能构建或服务已通过运行验收。
-
-### 3. 接入完成后启动三服务
-
-**以下命令适用于前后端 Dockerfile、健康接口和 Nginx 代理接入之后。** 环境需具备 Docker Engine 或使用 Linux 容器模式的 Docker Desktop，以及 Compose 2.24+；首次构建还需要下载镜像和 Maven/npm 依赖。
-
-```powershell
-.\scripts\check-deployment.ps1 -ReadyToStart
-docker compose --env-file .env up -d --build --wait --wait-timeout 300
-docker compose ps
-```
-
-默认访问 `http://127.0.0.1:8088`。如端口冲突，可在 `.env` 中修改 `APP_PORT`。配置定义、数据库初始化约定、健康检查要求和排障步骤均见 [部署说明](docs/deployment.md)。
-
-### 4. 当前的非容器开发方式
-
-在容器化接入完成前，可按 [本地运行配置](docs/local-setup.md) 准备 Java、Node.js 和 MySQL，设置数据库及 JWT 环境变量，再分别启动后端和前端。
-
-此方式前端默认地址为 `http://localhost:5173`，后端为 `http://localhost:8080`。根目录 `.env` 供 Compose 读取，直接运行 Maven 时不会自动加载它。
-
-## 业务验证场景
-
-现有业务代码作为容器部署后的验证载体：
-
-- **用户认证**：注册、登录、JWT 鉴权与登录状态维护。
-- **个人任务**：任务增删改查、筛选排序、任务依赖和循环依赖检查。
-- **团队协作**：团队创建、成员管理、角色权限及团队任务分配。
-- **生命周期与审计**：成员退出、团队解散、任务日志及权限隔离。
-
-接口定义见 [API 文档](docs/api.md)。原业务演示素材保存在 [docs/images](docs/images)，不作为本次容器化部署已通过验收的证据。
-
-## 部署验收目标
-
-完成容器化后，按以下流程记录实际结果：
-
-1. 从空数据卷启动，确认三个服务达到健康状态。
-2. 从统一入口完成注册、登录、创建个人任务和团队任务。
-3. 执行普通停止与重建，再次登录确认数据仍在。
-4. 检查服务日志，记录启动失败和服务恢复的定位过程。
-5. 在另一台电脑或独立环境按文档复现，记录首次构建与已有镜像启动的耗时。
-
-常用管理命令：
-
-```powershell
-docker compose ps --all
-docker compose logs --tail 100 db backend frontend
-docker compose stop
-docker compose down
-```
-
-普通 `down` 保留命名卷；`down -v` 会删除卷内数据，不用于日常停止或持久化验证。已有数据库卷时，仅修改 `.env` 不会同步改变库内用户密码，处理方式见部署文档。
-
-## 课程交付
-
-课程成果包括源码、运行环境与安装使用说明、至少 6 页课程论文、约 15 页展示 PPT，以及实际部署演示。报告中说明原业务系统的复用范围、本次容器化改造、设计依据和实测结果，并保留提交与验证记录。
-
-## 开发分支与合并约定
-
-本次课程项目以 `main` 为唯一集成主线，阶段性成果经检查后合并。`main` 的实际可运行程度以本文“当前进度”为准。各任务从最新 `main` 建立分支，避免直接在主线上同时修改配置。
-
-### 分支规划
-
-| 分支 | 用途与主要修改范围 | 状态 |
-| --- | --- | --- |
-| `main` | 集成通过本阶段验收的成果，作为后续开发和演示准备的基线 | 已存在 |
-| `doc` | README、项目定位、分支说明及团队协作约定 | 已存在，本次文档修改分支 |
-| `feat/compose-orchestration` | `compose.yaml`、配置样例、配置辅助脚本和部署说明 | 已存在，首轮编排工作已合并 |
-| `feat/container-bootstrap` | 补齐最小前后端镜像、健康接口和代理，打通空库启动及基础业务链路 | 规划，基础运行环境任务开始时创建 |
-| `feat/backend-docker` | 后端镜像完善、健康检查、环境适配、接口回归和镜像优化 | 规划，基于基础版继续完善 |
-| `feat/frontend-docker` | 前端镜像完善、Nginx 配置、页面刷新与 API 访问验证 | 规划，基于基础版继续完善 |
-| `feat/database` | 数据库初始化、演示数据、持久化、备份恢复和相关文档 | 规划 |
-| `test/deployment` | 独立环境复现、部署测试、冒烟检查及实验记录 | 规划 |
-| `docs/report` | 课程论文、图表、结果分析与实验材料 | 规划 |
-| `docs/presentation` | 展示 PPT、演示步骤及讲解材料 | 规划 |
-
-“规划”表示尚未创建，不代表对应产物已经完成。基础运行版本先在 `feat/container-bootstrap` 集中接入并合并，后端、前端和数据库的完善任务再从更新后的 `main` 建立分支，避免重复编写同一套基础配置。若基础版尚未合并，可先准备测试、演示数据和文档材料。
-
-现有 `master`、`develop`、`feature/*` 和 `archive/local-master` 是原项目迁移保留的历史分支，用于追溯原业务开发记录；本次课程项目不以这些分支作为新的集成主线。新任务统一采用表中的 `feat/`、`test/`、`docs/` 命名；独立修复可使用 `fix/<问题描述>`。
-
-### 任务开发流程
-
-以后端容器化任务为例，在工作区干净时执行：
+复制配置模板，然后生成三组独立的随机值。
 
 ```bash
-git switch main
-git pull --ff-only origin main
-git switch -c feat/backend-docker
-
-# 完成修改和对应验证后，只暂存本任务涉及的文件。
-git add backend/Dockerfile backend/.dockerignore
-git commit -m "feat: add backend container build"
-git push -u origin feat/backend-docker
+cp -n .env.example .env
+openssl rand -hex 32
+openssl rand -hex 32
+openssl rand -hex 32
 ```
 
-以上文件名和提交说明仅为示例，按实际修改调整。若任务分支已经由组员创建，先执行 `git fetch origin`，再用 `git switch --track origin/feat/backend-docker` 获取远程分支；若本地已存在，直接 `git switch feat/backend-docker`，不要重复创建。
+用编辑器打开 `.env`，将这三组值分别填入 `DB_PASSWORD`、`MYSQL_ROOT_PASSWORD` 和 `JWT_SECRET`。如果装有 PowerShell 7，也可以运行 `pwsh -File scripts/init-env.ps1` 自动生成配置。`.env` 包含本机凭据，请保留在部署机器上。
 
-长任务提交前同步主线：先提交当前修改，再执行 `git fetch origin` 和 `git merge origin/main`，解决冲突并重新检查受影响部分。不要通过强制推送改写其他组员已使用的共享分支。
+### 3. 一键部署
 
-### 评审与合并
+在仓库根目录运行以下命令：
 
-1. 推送任务分支后，向 `main` 发起 Pull Request，说明修改目的、涉及文件、验证结果及尚未完成的接入条件。
-2. 检查模块实现与跨模块接口的一致性。`compose.yaml`、变量名、端口、健康接口路径和数据库初始化方式的变更需同步更新部署约定。
-3. 根据改动范围执行检查：文档检查链接和命令；编排检查配置解析；镜像和接口改动检查构建、健康状态及受影响业务。未执行的检查明确写出原因。
-4. 使用 **Merge commit** 合并，保留原始提交及分支合并关系。命令行集成时使用 `git merge --no-ff <任务分支>`，不将多人提交压缩成一个提交。
-5. 合并后推送 `main`，其他成员更新主线。保留任务分支用于课程贡献追溯；新的独立任务从更新后的 `main` 新建分支。
+```powershell
+docker compose up -d --build --wait --wait-timeout 300
+```
 
-每个任务分支聚焦对应模块，并在同一提交或 PR 中更新相关说明。真实 `.env`、密码、运行日志、`node_modules` 和构建输出不提交。以上为团队约定，仓库是否已配置 GitHub 分支保护需另行确认。
+命令成功后，在浏览器打开 [http://localhost:8088](http://localhost:8088)。可以用 `docker compose ps` 查看三个服务的状态。如入口端口被占用，在 `.env` 中修改 `APP_PORT`，再运行启动命令并访问新端口。
 
-仓库保留了原项目的提交作者、时间、说明和分支关系。迁移时清理了历史凭据和运行日志，因此相关提交 SHA 已变化，具体说明见 [本地运行配置中的迁移说明](docs/local-setup.md#迁移说明)。
+首次启动使用空数据卷时，MySQL 自动创建默认数据库 `task_manager` 和应用用户，Spring Boot 连接后通过 JPA 创建业务表。账号和任务写入部署主机上的 `mysql_data` 命名卷。
+
+## 架构与源码
+
+```text
+浏览器 http://localhost:8088
+  → frontend（Nginx + Vue 3，容器端口 80）
+    → /api 经 edge 网络转发至 backend:8080（Spring Boot）
+      → JDBC 经 data 内部网络连接 db:3306（MySQL）
+        → mysql_data 命名卷
+```
+
+Compose 按 `db → backend → frontend` 等待依赖健康后启动。默认只发布前端入口。前端与后端通过 `edge` 网络通信，后端和数据库通过内部 `data` 网络通信。
+
+### 主要目录与文件
+
+```text
+Group7/
+├── compose.yaml                     # 前端、后端与数据库的服务编排
+├── .env.example                     # 部署环境变量模板
+├── backend/                         # Spring Boot 后端
+│   ├── Dockerfile                   # 构建并运行 Java 应用
+│   ├── .dockerignore                # 将构建上下文限定为 Maven 配置和源码
+│   ├── pom.xml                      # Maven 依赖与构建配置
+│   ├── src/main/java/com/backend/
+│   │   ├── common/                  # 统一响应封装（Result）
+│   │   ├── controller/              # REST API 控制器
+│   │   ├── service/                 # 任务、团队和认证的业务逻辑
+│   │   ├── repository/              # 数据访问层
+│   │   ├── entity/                  # JPA 实体类
+│   │   ├── dto/                     # 请求和响应数据传输对象
+│   │   ├── config/                  # JWT 拦截、CORS 和密码编码配置
+│   │   ├── exception/               # 业务异常和全局异常处理
+│   │   └── util/                    # JWT 和权限检查工具
+│   ├── src/main/resources/
+│   │   └── application.properties  # 数据库、JPA、日志与健康检查配置
+│   └── src/test/                    # 后端测试
+├── frontend/                        # Vue 3 与 TypeScript 前端
+│   ├── Dockerfile                   # 构建 Vue 页面并由 Nginx 提供服务
+│   ├── .dockerignore                # 排除本机依赖、构建产物和环境配置
+│   ├── nginx/
+│   │   └── default.conf             # 静态页面、路由回退和 API 代理配置
+│   ├── src/
+│   │   ├── api/                     # 认证、任务和团队接口封装
+│   │   ├── router/                  # 页面路由和登录状态检查
+│   │   ├── types/                   # TypeScript 类型定义
+│   │   ├── utils/
+│   │   │   └── http.ts              # Axios 实例、JWT 请求头和错误处理
+│   │   └── views/
+│   │       ├── LoginPage.vue        # 登录页
+│   │       ├── RegisterPage.vue     # 注册页
+│   │       ├── TasksPage.vue        # 个人任务和团队任务管理页
+│   │       ├── MyTeamsPage.vue      # 我的团队列表页
+│   │       └── TeamSpacePage.vue    # 团队空间、成员管理和团队任务
+│   ├── package.json                 # npm 依赖和开发命令
+│   └── package-lock.json            # 锁定依赖版本，供 npm ci 安装
+├── scripts/
+│   ├── init-env.ps1                 # 首次生成本机 .env
+│   ├── check-deployment.ps1         # 检查 Compose 配置和启动条件
+│   └── smoke-deployment.ps1         # 验证网页入口、页面回退和 API 转发
+└── docs/
+    ├── local-setup.md               # 不使用 Docker 的本地开发
+    ├── api.md                       # REST API 接口文档
+    └── images/                      # 业务操作演示动图
+```
+
+[本地开发指南](docs/local-setup.md) · [API 文档](docs/api.md)
+
+
+## 使用说明
+
+1. 打开页面 `http://localhost:8088`
+2. 注册新账号或登录已有账号
+   ![alt text](./docs/images/register.gif)
+   ![alt text](./docs/images/login.gif)
+3. 进入任务管理页，可进行：
+   - 创建任务（填写标题、描述、优先级、截止时间等）
+   - 编辑或删除任务
+   - 筛选、排序、分页浏览任务列表（按状态、优先级筛选，按创建/截止时间排序）
+   - 点击任务查看详情及查看/设置依赖关系
+   - 添加任务依赖（为个人任务设置前置任务，系统自动检测循环依赖和权限）
+   - 删除任务时自动清理所有相关的依赖关系
+    ![alt text](./docs/images/createtask.gif)
+
+4. 进入团队管理，可进行：
+   - 创建团队（创建者自动成为 Owner）
+    ![alt text](./docs/images/createTeam.gif)
+   - 查看团队成员列表及其角色
+   - 添加成员到团队（按用户名精确搜索）
+   - 修改成员角色（Owner/Admin/Member 之间切换，Owner 角色不可修改）
+   - 删除成员（仅 Owner 可操作，被删除成员的未完成任务自动设为未分配）
+   - 主动离开团队（Member/Admin 成员可离开，Owner 需先解散团队）
+   - 解散团队（仅 Owner 可操作，团队解散后所有成员无法再访问）
+    ![alt text](./docs/images/addMember_setRole.gif)
+
+5. 在团队中管理任务：
+   - 创建团队任务（填写标题、描述、优先级、执行者、截止时间等）
+    ![alt text](./docs/images/creatTeamtask.gif)
+   - 分配/重新分配任务给团队成员（支持将任务设为未分配状态）
+   - 设置团队任务依赖（同一团队内的任务间建立依赖关系，跨团队任务不能依赖）
+   - 删除团队任务时自动清理所有前置和后继的依赖关系
+
