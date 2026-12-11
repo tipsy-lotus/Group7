@@ -1,5 +1,3 @@
-# Integration contract: B supplies backend/Dockerfile + /actuator/health;
-# C supplies frontend/Dockerfile + /healthz + the /api reverse proxy.
 name: ${COMPOSE_PROJECT_NAME:-group7}
 
 x-logging: &default-logging
@@ -81,7 +79,7 @@ services:
         restart: true
     networks:
       - edge
-    # C supplies a static Nginx /healthz endpoint and wget in the runtime image.
+    # Probe Nginx locally; the deployment smoke check also verifies /api forwarding.
     healthcheck:
       test: [CMD, wget, --quiet, --spider, "http://127.0.0.1/healthz"]
       interval: 10s

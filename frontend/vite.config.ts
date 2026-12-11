@@ -10,6 +10,15 @@ export default defineConfig({
     vue(),
     vueDevTools(),
   ],
+  server: {
+    proxy: {
+      '^/api(?:/|\\?|$)': {
+        target: 'http://localhost:8080',
+        // Preserve the browser's host and port for Spring's same-origin check.
+        changeOrigin: false,
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))
