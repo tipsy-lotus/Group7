@@ -1,14 +1,14 @@
-# 本地运行配置
+# 不使用 Docker 的本地开发
 
-本仓库以原 Group7 项目为基础开展 Docker Compose 课程项目。本文介绍不使用容器的本地启动方式；Compose 配置及 B/C 接入要求见 [部署说明](deployment.md)。根目录 `.env` 供 Compose 读取，直接运行 Maven 时不会自动加载该文件，仍需按本文设置终端环境变量。
+本指南用于在宿主机上分别启动 MySQL、Spring Boot 和 Vite，适合开发调试。使用容器运行整套应用时，参照 [Docker Compose 部署指南](deployment.md)。直接运行 Maven 时，在终端设置数据库和 JWT 环境变量。根目录的 `.env` 由 Compose 读取。
 
 ## 环境
 
 - Java 17，Maven Wrapper 或 Maven 3.9+
-- Node.js 20.19+（20.x）或 22.12+，npm
+- Node.js 24 和 npm，与前端构建镜像一致
 - MySQL 8.x，预先创建 `task_manager` 数据库及拥有该库权限的应用用户
 
-数据库表由现有 JPA `ddl-auto=update` 配置维护。只在独立开发数据库上运行，不要直接连接生产数据库。
+手动启动的后端连接 `DB_URL` 指定的数据库，默认主机为 `localhost:3306`。宿主机开发环境需先创建数据库并授予应用账号访问权限，JPA 通过 `ddl-auto=update` 维护业务表。Compose 的 MySQL 使用自己的命名卷和内部网络，两种模式的数据由各自的数据库保存。
 
 ## 后端
 
@@ -19,8 +19,6 @@ $env:DB_URL = 'jdbc:mysql://localhost:3306/task_manager?useSSL=false&serverTimez
 $env:DB_USERNAME = 'task_manager'
 $env:DB_PASSWORD = '<替换为你的数据库密码>'
 $env:JWT_SECRET = '<替换为独立生成的至少32字节随机密钥>'
-cd backend
-.\mvnw.cmd spring-boot:run
 ```
 
 `DB_PASSWORD` 和 `JWT_SECRET` 没有内置默认值，启动前必须设置。不要把真实值提交到仓库。可用下面的命令直接为当前终端生成随机 JWT 密钥：
@@ -33,6 +31,15 @@ $jwtRng.Dispose()
 $env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
 ```
 
+设置好环境变量后，在同一个终端启动后端：
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+在 macOS 或 Linux 上，可以用当前 shell 的 `export` 设置上述变量，再进入 `backend/` 执行 `./mvnw spring-boot:run`。
+
 后端默认监听 `http://localhost:8080`。更换 JWT 密钥会使旧登录令牌失效。
 
 ## 前端
@@ -44,12 +51,12 @@ npm ci
 npm run dev
 ```
 
-前端默认使用 `http://localhost:5173`，当前 API 地址为 `http://localhost:8080/api`。后续容器化阶段再调整为统一代理入口。
+浏览器默认访问 [http://localhost:5173](http://localhost:5173)。前端发送同源的 `/api` 请求，由 Vite 转发到 `http://localhost:8080` 并保留 `/api` 前缀。通过 Compose 部署时，浏览器访问默认入口 [http://localhost:8088](http://localhost:8088)，由 Nginx 转发 API。
 
 ## 迁移说明
 
 此仓库迁移原项目的提交历史、功能分支和 `v1.0` 标签，保留原提交作者、提交者、时间、说明及父提交关系。历史中的数据库凭据、JWT 密钥和运行日志已清理，因此相关提交 SHA 发生变化，原签名不再适用。业务源码、测试、依赖锁文件和文档保留。
 
-`main` 在原 `feature/tests-validation` 分支历史上增加一次迁移配置整理提交。`master` 对应原远程 master 的最新位置，`archive/local-master` 保留原本地 master 的较早位置。后续开发以 `main` 为起点建立功能分支。
+迁移时，`main` 以原 `feature/tests-validation` 分支为基础整理配置。`master` 和 `archive/local-master` 保留原项目的历史。当前 `main` 已集成 Docker Compose 编排和前后端容器化，后续开发从最新 `main` 创建任务分支。
 
-迁移整理将数据库配置及 JWT 密钥改为环境变量，更新仓库地址和运行说明，排除日志和本机编辑器配置，没有改造现有业务逻辑。构建、接口及 Compose 部署验证由后续开发任务完成。
+迁移时将数据库配置及 JWT 密钥改为环境变量。Compose 通过这些变量连接容器化的 MySQL，非容器开发则由开发者指定本地连接。

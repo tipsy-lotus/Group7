@@ -1,73 +1,35 @@
-# .
+# Group7 前端
 
-This template should help get you started developing with Vue 3 in Vite.
+前端用 Vue 3、TypeScript、Vite 和 Vue Router 实现登录、个人任务、团队空间等页面。`src/api/` 封装业务 API，`src/utils/http.ts` 统一配置相对 `/api` 路径和 JWT 请求头。
 
-## Recommended IDE Setup
+## Docker Compose
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+在仓库根目录按[项目 README](../README.md#安装与启动)准备 `.env`，随后运行：
 
-## Recommended Browser Setup
-
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
-npm install
+```bash
+docker compose up -d --build --wait --wait-timeout 300
 ```
 
-### Compile and Hot-Reload for Development
+默认从 [http://localhost:8088](http://localhost:8088) 访问。前端镜像先用 Node.js 24 执行 `npm ci` 和 `npm run build`，再交由 Nginx 提供 `dist/` 的构建产物。Nginx 将 `/api` 请求代理到 `backend:8080`，并为 Vue Router 页面提供刷新回退。`/healthz` 和前端入口可按[部署指南](../docs/deployment.md#启动检查与停止)检查。
 
-```sh
+## 本地开发
+
+安装 Node.js 24（与前端镜像一致）及 npm。先按[本地开发指南](../docs/local-setup.md)准备后端。从 `frontend/` 目录运行：
+
+```bash
+npm ci
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+默认访问 [http://localhost:5173](http://localhost:5173)。Vite 将同源的 `/api` 请求转发到 `http://localhost:8080`。连接 Compose 部署的应用时，请使用 Compose 提供的 `8088` 入口。
 
-```sh
+## 构建与测试
+
+```bash
 npm run build
-```
-
-### Run Unit Tests with [Vitest](https://vitest.dev/)
-
-```sh
-npm run test:unit
-```
-
-### Run End-to-End Tests with [Playwright](https://playwright.dev)
-
-```sh
-# Install browsers for the first run
+npm run test:unit -- --run
 npx playwright install
-
-# When testing on CI, must build the project first
-npm run build
-
-# Runs the end-to-end tests
 npm run test:e2e
-# Runs the tests only on Chromium
-npm run test:e2e -- --project=chromium
-# Runs the tests of a specific file
-npm run test:e2e -- tests/example.spec.ts
-# Runs the tests in debug mode
-npm run test:e2e -- --debug
 ```
 
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
-npm run lint
-```
+`npm run build` 包含 TypeScript 类型检查和生产构建。Playwright 在本地默认启动 Vite 开发服务，在 CI 中使用构建预览，因此 CI 运行端到端测试前要先构建。部署健康检查和 API 转发检查见[部署指南](../docs/deployment.md#启动检查与停止)。
