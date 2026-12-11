@@ -8,7 +8,7 @@
 | 非容器开发，经 Vite 转发 | `http://localhost:5173/api` |
 | 非容器开发，直接调试 Spring Boot | `http://localhost:8080/api` |
 
-本文的接口路径已包含 `/api`。例如在 Compose 部署中，`GET /api/tasks` 的完整地址是 `http://localhost:8088/api/tasks`。部署入口见 [Docker Compose 部署指南](deployment.md)。
+本文的接口路径已包含 `/api`。例如在 Compose 部署中，`GET /api/tasks` 的完整地址是 `http://localhost:8088/api/tasks`。启动步骤见 [README 安装与启动](../README.md#安装与启动)。
 
 - **认证**：除注册、登录外，所有接口都需要在请求头中携带 `Authorization: Bearer <token>`
 - **统一响应格式**：

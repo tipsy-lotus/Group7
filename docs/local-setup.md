@@ -1,6 +1,6 @@
 # 不使用 Docker 的本地开发
 
-本指南用于在宿主机上分别启动 MySQL、Spring Boot 和 Vite，适合开发调试。使用容器运行整套应用时，参照 [Docker Compose 部署指南](deployment.md)。直接运行 Maven 时，在终端设置数据库和 JWT 环境变量。根目录的 `.env` 由 Compose 读取。
+本指南用于在宿主机上分别启动 MySQL、Spring Boot 和 Vite，适合开发调试。使用容器运行整套应用时，参照 [README 安装与启动](../README.md#安装与启动)。直接运行 Maven 时，在终端设置数据库和 JWT 环境变量。根目录的 `.env` 由 Compose 读取。
 
 ## 环境
 
@@ -21,7 +21,7 @@ $env:DB_PASSWORD = '<替换为你的数据库密码>'
 $env:JWT_SECRET = '<替换为独立生成的至少32字节随机密钥>'
 ```
 
-`DB_PASSWORD` 和 `JWT_SECRET` 没有内置默认值，启动前必须设置。不要把真实值提交到仓库。可用下面的命令直接为当前终端生成随机 JWT 密钥：
+`DB_PASSWORD` 和 `JWT_SECRET` 没有内置默认值，启动前必须设置。可用下面的命令直接为当前终端生成随机 JWT 密钥：
 
 ```powershell
 $jwtBytes = New-Object byte[] 32
@@ -52,11 +52,3 @@ npm run dev
 ```
 
 浏览器默认访问 [http://localhost:5173](http://localhost:5173)。前端发送同源的 `/api` 请求，由 Vite 转发到 `http://localhost:8080` 并保留 `/api` 前缀。通过 Compose 部署时，浏览器访问默认入口 [http://localhost:8088](http://localhost:8088)，由 Nginx 转发 API。
-
-## 迁移说明
-
-此仓库迁移原项目的提交历史、功能分支和 `v1.0` 标签，保留原提交作者、提交者、时间、说明及父提交关系。历史中的数据库凭据、JWT 密钥和运行日志已清理，因此相关提交 SHA 发生变化，原签名不再适用。业务源码、测试、依赖锁文件和文档保留。
-
-迁移时，`main` 以原 `feature/tests-validation` 分支为基础整理配置。`master` 和 `archive/local-master` 保留原项目的历史。当前 `main` 已集成 Docker Compose 编排和前后端容器化，后续开发从最新 `main` 创建任务分支。
-
-迁移时将数据库配置及 JWT 密钥改为环境变量。Compose 通过这些变量连接容器化的 MySQL，非容器开发则由开发者指定本地连接。

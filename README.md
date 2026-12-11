@@ -1,4 +1,4 @@
-# 协作式任务管理系统
+# Group7 云计算课程项目——协作式任务管理系统
 
 ## 项目简介
 
@@ -12,7 +12,7 @@
 
 | 环境 | 所需软件 |
 | --- | --- |
-| Windows | Git、Docker Desktop（已启动，使用 Linux 容器）、PowerShell 5.1 或 7 |
+| Windows | Git、Docker Desktop（**已启动**，使用 Linux 容器）、PowerShell 5.1 或 7 |
 | macOS | Git、Docker Desktop、终端。可使用 PowerShell 7 运行仓库脚本 |
 | Linux 或云服务器 | Git、Docker Engine、Docker Compose 插件。可使用 PowerShell 7 运行仓库脚本 |
 
@@ -24,6 +24,8 @@
 
 ### 1. 检查 Docker 并获取源码
 
+Windows 和 macOS 用户先打开 Docker Desktop，等待 Docker 引擎启动。Linux 用户先启动 Docker Engine。
+
 ```powershell
 docker version
 docker compose version
@@ -31,19 +33,36 @@ git clone --branch main https://github.com/tipsy-lotus/Group7.git
 cd Group7
 ```
 
-`docker version` 应能显示客户端和引擎信息。
+`docker version` 同时显示 `Client` 和 `Server` 信息时，说明 Docker 引擎已就绪。
 
 ### 2. 首次生成配置
 
-在 PowerShell 中运行以下命令。已有 `.env` 时保留现有文件，直接进入下一步。
+在仓库根目录操作。已有 `.env` 时保留现有文件，直接进入下一步。
+
+#### Windows（PowerShell）
 
 ```powershell
 .\scripts\init-env.ps1
 ```
 
-脚本根据 `.env.example` 生成 `.env`，分别生成 MySQL 应用密码、root 密码和 JWT 密钥。`.env` 包含本机凭据，已由 Git 忽略。使用 Bash 或 zsh 的读者可按[部署指南](docs/deployment.md#首次配置)生成配置。
+脚本根据 `.env.example` 生成 `.env`，分别生成 MySQL 应用密码、root 密码和 JWT 密钥。
+
+#### Linux / macOS（Bash 或 zsh）
+
+复制配置模板，然后生成三组独立的随机值。
+
+```bash
+cp -n .env.example .env
+openssl rand -hex 32
+openssl rand -hex 32
+openssl rand -hex 32
+```
+
+用编辑器打开 `.env`，将这三组值分别填入 `DB_PASSWORD`、`MYSQL_ROOT_PASSWORD` 和 `JWT_SECRET`。如果装有 PowerShell 7，也可以运行 `pwsh -File scripts/init-env.ps1` 自动生成配置。`.env` 包含本机凭据，请保留在部署机器上。
 
 ### 3. 一键部署
+
+在仓库根目录运行以下命令：
 
 ```powershell
 docker compose up -d --build --wait --wait-timeout 300
@@ -51,7 +70,7 @@ docker compose up -d --build --wait --wait-timeout 300
 
 命令成功后，在浏览器打开 [http://localhost:8088](http://localhost:8088)。可以用 `docker compose ps` 查看三个服务的状态。如入口端口被占用，在 `.env` 中修改 `APP_PORT`，再运行启动命令并访问新端口。
 
-首次启动使用空数据卷时，MySQL 自动创建默认数据库 `task_manager` 和应用用户，Spring Boot 连接后通过 JPA 创建业务表。账号和任务写入部署主机上的 `mysql_data` 命名卷。其他电脑独立启动一套应用时会创建自己的数据库。用户访问同一台主机上的网站时才共用这套应用数据。
+首次启动使用空数据卷时，MySQL 自动创建默认数据库 `task_manager` 和应用用户，Spring Boot 连接后通过 JPA 创建业务表。账号和任务写入部署主机上的 `mysql_data` 命名卷。
 
 ## 架构与源码
 
@@ -65,15 +84,59 @@ docker compose up -d --build --wait --wait-timeout 300
 
 Compose 按 `db → backend → frontend` 等待依赖健康后启动。默认只发布前端入口。前端与后端通过 `edge` 网络通信，后端和数据库通过内部 `data` 网络通信。
 
-| 路径 | 内容 |
-| --- | --- |
-| `frontend/` | Vue 页面、路由、TypeScript 类型及请求封装，另含 Nginx 配置和前端 Dockerfile |
-| `backend/` | Spring Boot REST API、认证、业务逻辑、JPA 实体和单元测试，另含后端 Dockerfile |
-| `compose.yaml`、`.env.example` | 服务编排和环境变量模板 |
-| `scripts/` | 环境初始化、配置检查和部署冒烟检查脚本 |
-| `docs/` | 部署、非容器开发、接口说明和演示动图 |
+### 主要目录与文件
 
-[部署与排障指南](docs/deployment.md) · [本地开发指南](docs/local-setup.md) · [前端开发指南](frontend/README.md) · [API 文档](docs/api.md)
+```text
+Group7/
+├── compose.yaml                     # 前端、后端与数据库的服务编排
+├── .env.example                     # 部署环境变量模板
+├── backend/                         # Spring Boot 后端
+│   ├── Dockerfile                   # 构建并运行 Java 应用
+│   ├── .dockerignore                # 将构建上下文限定为 Maven 配置和源码
+│   ├── pom.xml                      # Maven 依赖与构建配置
+│   ├── src/main/java/com/backend/
+│   │   ├── common/                  # 统一响应封装（Result）
+│   │   ├── controller/              # REST API 控制器
+│   │   ├── service/                 # 任务、团队和认证的业务逻辑
+│   │   ├── repository/              # 数据访问层
+│   │   ├── entity/                  # JPA 实体类
+│   │   ├── dto/                     # 请求和响应数据传输对象
+│   │   ├── config/                  # JWT 拦截、CORS 和密码编码配置
+│   │   ├── exception/               # 业务异常和全局异常处理
+│   │   └── util/                    # JWT 和权限检查工具
+│   ├── src/main/resources/
+│   │   └── application.properties  # 数据库、JPA、日志与健康检查配置
+│   └── src/test/                    # 后端测试
+├── frontend/                        # Vue 3 与 TypeScript 前端
+│   ├── Dockerfile                   # 构建 Vue 页面并由 Nginx 提供服务
+│   ├── .dockerignore                # 排除本机依赖、构建产物和环境配置
+│   ├── nginx/
+│   │   └── default.conf             # 静态页面、路由回退和 API 代理配置
+│   ├── src/
+│   │   ├── api/                     # 认证、任务和团队接口封装
+│   │   ├── router/                  # 页面路由和登录状态检查
+│   │   ├── types/                   # TypeScript 类型定义
+│   │   ├── utils/
+│   │   │   └── http.ts              # Axios 实例、JWT 请求头和错误处理
+│   │   └── views/
+│   │       ├── LoginPage.vue        # 登录页
+│   │       ├── RegisterPage.vue     # 注册页
+│   │       ├── TasksPage.vue        # 个人任务和团队任务管理页
+│   │       ├── MyTeamsPage.vue      # 我的团队列表页
+│   │       └── TeamSpacePage.vue    # 团队空间、成员管理和团队任务
+│   ├── package.json                 # npm 依赖和开发命令
+│   └── package-lock.json            # 锁定依赖版本，供 npm ci 安装
+├── scripts/
+│   ├── init-env.ps1                 # 首次生成本机 .env
+│   ├── check-deployment.ps1         # 检查 Compose 配置和启动条件
+│   └── smoke-deployment.ps1         # 验证网页入口、页面回退和 API 转发
+└── docs/
+    ├── local-setup.md               # 不使用 Docker 的本地开发
+    ├── api.md                       # REST API 接口文档
+    └── images/                      # 业务操作演示动图
+```
+
+[本地开发指南](docs/local-setup.md) · [API 文档](docs/api.md)
 
 
 ## 使用说明
