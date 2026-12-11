@@ -1,4 +1,4 @@
-# Check A's Compose configuration; -ReadyToStart also checks B/C artifacts and Docker Engine.
+# Validate Compose configuration; -ReadyToStart also checks build files and Docker Engine.
 [CmdletBinding()]
 param([switch]$ReadyToStart)
 
@@ -13,11 +13,12 @@ try {
     Write-Output 'Compose syntax and required variables passed.'
 
     if ($ReadyToStart) {
-        $missing = @('backend/Dockerfile', 'frontend/Dockerfile') | Where-Object { -not (Test-Path -LiteralPath $_) }
-        if ($missing) { throw ('B/C integration artifacts are missing: ' + ($missing -join ', ')) }
+        $requiredFiles = @('backend/Dockerfile', 'frontend/Dockerfile', 'frontend/nginx/default.conf')
+        $missing = $requiredFiles | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) }
+        if ($missing) { throw ('Required deployment files are missing: ' + ($missing -join ', ')) }
         $engineType = & docker info --format '{{.OSType}}'
         if ($LASTEXITCODE -ne 0) { throw 'Docker Engine is unavailable.' }
         if ($engineType.Trim() -ne 'linux') { throw 'Switch Docker Desktop to Linux containers.' }
-        Write-Output 'Build files and engine are available. Verify the health/proxy contracts in docs/deployment.md before starting.'
+        Write-Output 'Build files and Linux engine are available. After startup, run ./scripts/smoke-deployment.ps1.'
     }
 } finally { Pop-Location }
