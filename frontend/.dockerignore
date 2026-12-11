@@ -1,0 +1,15 @@
+# Build dependencies and output are generated inside the image.
+node_modules
+dist
+coverage
+playwright-report
+test-results
+*.log
+
+# Keep local settings and credentials out of the build context.
+.git
+.idea
+.vscode
+.env
+.env.*
+.npmrc
